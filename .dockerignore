@@ -1,0 +1,9 @@
+.git
+.github
+.idea
+.cache
+dist
+.env
+.env.*
+scripts
+cmd/tui
