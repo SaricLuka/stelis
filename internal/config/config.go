@@ -8,7 +8,17 @@ import (
 )
 
 type Config struct {
-	Server ServerConfig
+	Server   ServerConfig
+	Database DatabaseConfig
+}
+
+type DatabaseConfig struct {
+	Host     string
+	Port     int
+	Name     string
+	User     string
+	Password string
+	SSLMode  string
 }
 
 type ServerConfig struct {
@@ -31,6 +41,14 @@ func Load(path string) (Config, error) {
 		Server: ServerConfig{
 			Host: strings.TrimSpace(settings.GetString("server.host")),
 			Port: settings.GetInt("server.port"),
+		},
+		Database: DatabaseConfig{
+			Host:     strings.TrimSpace(settings.GetString("database.host")),
+			Port:     settings.GetInt("database.port"),
+			Name:     strings.TrimSpace(settings.GetString("database.name")),
+			User:     strings.TrimSpace(settings.GetString("database.user")),
+			Password: settings.GetString("database.password"),
+			SSLMode:  settings.GetString("database.sslmode"),
 		},
 	}
 	if loaded.Server.Host == "" {
