@@ -56,11 +56,25 @@ The initial schema contains:
 - `api`: user-owned connections with a required `user_id` and optional
   `api_provider_id`. Custom connections use a null provider and require their own
   `base_url`; catalog connections can optionally override the provider URL.
+  Optional credentials use `token_encrypted`: a nonblank encoded encryption
+  string, or null for connections that need no token.
+
+Token encryption is not implemented yet. The application should derive an
+encryption key from the user's password using a password KDF, with a random salt,
+and use authenticated encryption with a fresh nonce. Do not use the stored
+`password_hash` as the encryption key. Use a complete format such as password-based
+JWE that includes algorithm identifiers, KDF settings, salt, nonce, and
+authentication tag in the stored string. No separate version column is needed.
+The application must validate the format and allow only supported algorithms
+and KDF settings. Password changes will require re-encrypting tokens; resetting a
+forgotten password cannot recover them without a separate recovery mechanism.
+The credential column is part of the initial table definition; existing
+API tables require a migration to change their schema.
 
 Every table includes `created_at` and `updated_at` timestamps with time zone,
 defaulting to `now()`. A database trigger refreshes `updated_at` on every row
-update, including updates within the same transaction. Rerunning setup adds
-`updated_at` to existing tables; existing rows initially receive the setup time.
+update, including updates within the same transaction.
 
 Rerunning setup preserves existing rows and resets the role password to the
-configured value. Other changes to existing table definitions require future migrations.
+configured value. All columns and constraints are defined in `CREATE TABLE`;
+changes to existing table definitions require migrations.

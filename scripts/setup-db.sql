@@ -34,12 +34,9 @@ CREATE TABLE IF NOT EXISTS public.role (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name text NOT NULL UNIQUE CHECK (char_length(btrim(name)) BETWEEN 3 AND 32),
     description text NOT NULL CHECK (char_length(btrim(description)) BETWEEN 1 AND 255),
-    created_at timestamptz NOT NULL DEFAULT now()
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
 );
-
--- Also add the column when rerunning setup against an existing table.
-ALTER TABLE public.role
-    ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
 
 CREATE OR REPLACE TRIGGER set_updated_at
     BEFORE UPDATE ON public.role
@@ -53,12 +50,9 @@ CREATE TABLE IF NOT EXISTS public."user" (
         AND password_hash ~ '^[$]2[aby][$](0[4-9]|[12][0-9]|3[01])[$][./A-Za-z0-9]{53}$'
     ),
     role_id bigint NOT NULL REFERENCES public.role (id) ON DELETE RESTRICT,
-    created_at timestamptz NOT NULL DEFAULT now()
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
 );
-
--- Also add the column when rerunning setup against an existing table.
-ALTER TABLE public."user"
-    ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
 
 CREATE OR REPLACE TRIGGER set_updated_at
     BEFORE UPDATE ON public."user"
@@ -71,33 +65,31 @@ CREATE TABLE IF NOT EXISTS public.api_provider (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name text NOT NULL UNIQUE CHECK (btrim(name) <> ''),
     base_url text NOT NULL CHECK (btrim(base_url) <> ''),
-    created_at timestamptz NOT NULL DEFAULT now()
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
 );
-
--- Also add the column when rerunning setup against an existing table.
-ALTER TABLE public.api_provider
-    ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
 
 CREATE OR REPLACE TRIGGER set_updated_at
     BEFORE UPDATE ON public.api_provider
     FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
 -- User-owned API connections; custom connections have no catalog provider.
+-- Token encryption uses a password-derived key, never the stored password_hash.
+-- Store a complete encoded encryption format (such as password-based JWE),
+-- including algorithm identifiers, KDF settings, salt, nonce, and auth tag.
 CREATE TABLE IF NOT EXISTS public.api (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id bigint NOT NULL REFERENCES public."user" (id) ON DELETE CASCADE,
     api_provider_id bigint REFERENCES public.api_provider (id) ON DELETE RESTRICT,
     name text NOT NULL CHECK (btrim(name) <> ''),
     base_url text CHECK (base_url IS NULL OR btrim(base_url) <> ''),
+    token_encrypted text CHECK (btrim(token_encrypted) <> ''),
     created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT custom_api_requires_base_url CHECK (
         api_provider_id IS NOT NULL OR base_url IS NOT NULL
     )
 );
-
--- Also add the column when rerunning setup against an existing table.
-ALTER TABLE public.api
-    ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
 
 CREATE OR REPLACE TRIGGER set_updated_at
     BEFORE UPDATE ON public.api
