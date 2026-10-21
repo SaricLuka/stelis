@@ -12,8 +12,9 @@ try {
 
     New-Item -ItemType Directory -Path dist/resources/config -Force | Out-Null
     Copy-Item -LiteralPath resources/config/config.yaml -Destination dist/resources/config/config.yaml -Force
+    Copy-Item -LiteralPath VERSION -Destination dist/VERSION -Force
 
-    Compress-Archive -LiteralPath dist/stelis-server.exe, dist/stelis-tui.exe, dist/resources -DestinationPath dist/stelis-windows.zip -Force
+    Compress-Archive -LiteralPath dist/stelis-server.exe, dist/stelis-tui.exe, dist/resources, dist/VERSION -DestinationPath dist/stelis-windows.zip -Force
 } finally {
     Pop-Location
 }

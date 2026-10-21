@@ -2,7 +2,8 @@
 
 - Keep `cmd/<program>/main.go` focused on configuration, dependency wiring, and process lifecycle.
 - Put application code in responsibility-specific packages under `internal/`; do not add Go files directly to `internal/`.
-- Keep HTTP server code in `internal/server`, configuration in `internal/config`, and terminal UI code in `internal/tui` when implemented.
+- Keep HTTP server setup and route wiring in `internal/server`, configuration in `internal/config`, and terminal UI code in `internal/tui` when implemented.
+- Organize HTTP handlers, services, and repositories by feature under `internal/`; add each layer only when needed. Keep health and version handlers in `internal/health`.
 - Add feature packages such as `chat`, `provider`, and `storage` when implementing those responsibilities; do not scaffold empty packages.
 - Keep transport and UI concerns out of application logic, and keep package dependencies acyclic.
 - Split growing packages along clear responsibilities rather than creating catch-all `utils`, `helpers`, or `common` packages.

@@ -12,7 +12,9 @@ cmd/
   tui/main.go          Terminal interface entry point
 internal/
   config/             Configuration loading and validation
-  server/             HTTP server, routes, and handlers
+  health/             Health and backend version endpoint
+  server/             HTTP server setup and route wiring
+    routes.go         Feature route registration
 resources/
   config/             Runtime configuration files
 scripts/              Build, development, and PostgreSQL setup scripts
@@ -27,6 +29,7 @@ As features are implemented, add packages such as `chat` for conversation logic,
 screens. Create packages when they have code to own, and split larger packages
 into focused subpackages when their responsibilities become distinct.
 
+Feature packages own their handlers, services, and repositories as needed.
 HTTP handlers and terminal screens call application logic. Application logic
 should not depend on HTTP or terminal UI packages. Internal packages may import
 each other, but imports must remain acyclic. Avoid catch-all packages such as

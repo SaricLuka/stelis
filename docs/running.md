@@ -8,7 +8,9 @@ Requires Docker Compose. Run commands from the project root.
 sudo docker compose up -d --build
 ```
 
-Server: <http://localhost:3611> (`404` is expected until routes are added).
+Server: <http://localhost:3611>. `GET /health` returns `{"stelis":"0.0.1"}`.
+Edit the root `VERSION` file to change the backend version.
+API docs: <http://localhost:3611/docs>. OpenAPI: <http://localhost:3611/openapi.json>.
 Database setup runs automatically on first startup.
 
 ## Everyday commands

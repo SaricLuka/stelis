@@ -1,8 +1,10 @@
 package main
 
 import (
+	"fmt"
 	"log/slog"
 	"os"
+	"strings"
 
 	"github.com/SaricLuka/stelis/internal/config"
 	"github.com/SaricLuka/stelis/internal/server"
@@ -21,5 +23,14 @@ func runServer() error {
 		return err
 	}
 
-	return server.Run(settings.Server)
+	data, err := os.ReadFile("VERSION")
+	if err != nil {
+		return fmt.Errorf("read VERSION: %w", err)
+	}
+	version := strings.TrimSpace(string(data))
+	if version == "" {
+		return fmt.Errorf("VERSION must not be empty")
+	}
+
+	return server.Run(settings.Server, version)
 }
