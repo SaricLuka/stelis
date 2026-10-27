@@ -1,0 +1,32 @@
+package auth
+
+import (
+	"context"
+
+	"github.com/danielgtaylor/huma/v2"
+)
+
+type LoginInput struct {
+	Body struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+}
+
+type LoginOutput struct {
+	Body struct {
+		SessionToken string `json:"sessionToken"`
+	}
+}
+
+func RegisterRoutes(api huma.API, service *Service) {
+	huma.Post(api, "/auth/login", func(ctx context.Context, input *LoginInput) (output *LoginOutput, err error) {
+		output = &LoginOutput{}
+		output.Body.SessionToken, err = service.Login(ctx, input.Body.Username, input.Body.Password)
+		if err != nil {
+			return nil, huma.Error401Unauthorized("Wrong Username or Password.")
+		}
+
+		return output, nil
+	})
+}

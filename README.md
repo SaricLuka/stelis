@@ -8,12 +8,21 @@ setup commands.
 
 ```text
 cmd/
-  server/main.go       Server entry point and dependency wiring
+  server/
+    main.go           Server configuration and process lifecycle
   tui/main.go          Terminal interface entry point
 internal/
+  auth/               Login handler, service, and PostgreSQL repository
+    handler.go        HTTP request/response types and login route
+    service.go        Password verification and session creation
+    repository.go     User lookup and session persistence
+    token.go          Random session tokens and SHA-256 hashing
   config/             Configuration loading and validation
   health/             Health and backend version endpoint
-  server/             HTTP server setup and route wiring
+  server/             API startup, dependency wiring, and HTTP server setup
+    database.go       PostgreSQL connection pool setup
+    repositories.go   Repository dependency wiring
+    services.go       Service dependency wiring
     routes.go         Feature route registration
 resources/
   config/             Runtime configuration files
@@ -42,15 +51,26 @@ it with `scripts/setup-db.sql`. The server uses separate application credentials
 and waits for the database health check. Database credentials come from `.env`;
 the Go configuration defaults leave the username and password empty.
 
-The server loads database configuration but does not open a database connection yet.
+The server creates a PostgreSQL connection pool and injects the auth repository
+into the auth service, then the service into the HTTP routes. Connections are
+opened lazily when queries run. The user lookup queries PostgreSQL by username.
+`POST /auth/login` accepts a username and password, verifies the bcrypt password
+hash, and returns a `sessionToken` on success. Sessions expire after 24 hours.
+The handler currently maps all login errors, including database failures, to HTTP 401.
 See [Running Stelis](docs/running.md) for commands.
 
 The initial schema contains:
 
 - `role`: application roles with a unique name and description.
-- `"user"`: users identified by a unique username, with a required `password_hash`
-  and `role_id`. Store a password hash rather than a plaintext password. Quote
-  this reserved SQL name. Create an application role before adding its users.
+- `users`: users identified by a unique username, with a required `password_hash`
+  and `role_id`. Store a password hash rather than a plaintext password.
+  Create an application role before adding its users.
+- `sessions`: user-owned login sessions with a unique 32-byte SHA-256 token hash
+  and an expiry after creation. Store only the hash; return the original random
+  token to the client. Authentication must reject expired sessions, and logout
+  deletes the session row. Deleting a user deletes their sessions. Indexes support
+  per-user revocation and expired-session cleanup. Session handling is not yet
+  implemented beyond session creation during login.
 - `api_provider`: catalog of available API providers and their default base URLs.
   The catalog starts empty; add providers as integrations are implemented.
 - `api`: user-owned connections with a required `user_id` and optional

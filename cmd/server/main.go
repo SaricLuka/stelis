@@ -32,5 +32,5 @@ func runServer() error {
 		return fmt.Errorf("VERSION must not be empty")
 	}
 
-	return server.Run(settings.Server, version)
+	return server.Run(settings, version)
 }

@@ -32,3 +32,17 @@ sudo docker compose exec postgres sh -c 'psql -X -U "$POSTGRES_USER" -d postgres
 ```
 
 Existing table changes require migrations.
+
+If your database was initialized with the old `"user"` table name, run this once
+against the application database before starting the updated backend:
+
+```sh
+sudo docker compose exec postgres sh -c 'psql -X -U "$POSTGRES_USER" -d "$STELIS_DATABASE_NAME" -v ON_ERROR_STOP=1' <<'SQL'
+BEGIN;
+ALTER TABLE public."user" RENAME TO users;
+ALTER INDEX public.user_role_id_idx RENAME TO users_role_id_idx;
+COMMIT;
+SQL
+```
+
+The rename preserves existing rows, triggers, and foreign key references.

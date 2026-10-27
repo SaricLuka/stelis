@@ -42,7 +42,7 @@ CREATE OR REPLACE TRIGGER set_updated_at
     BEFORE UPDATE ON public.role
     FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
-CREATE TABLE IF NOT EXISTS public."user" (
+CREATE TABLE IF NOT EXISTS public.users (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     username text NOT NULL UNIQUE CHECK (char_length(btrim(username)) BETWEEN 3 AND 32),
     password_hash text NOT NULL CHECK (
@@ -55,10 +55,29 @@ CREATE TABLE IF NOT EXISTS public."user" (
 );
 
 CREATE OR REPLACE TRIGGER set_updated_at
-    BEFORE UPDATE ON public."user"
+    BEFORE UPDATE ON public.users
     FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
-CREATE INDEX IF NOT EXISTS user_role_id_idx ON public."user" (role_id);
+CREATE INDEX IF NOT EXISTS users_role_id_idx ON public.users (role_id);
+
+-- Store only the SHA-256 hash of the random session token, never the token itself.
+-- Authentication must reject expired sessions; logout deletes the session row.
+CREATE TABLE IF NOT EXISTS public.sessions (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id bigint NOT NULL REFERENCES public.users (id) ON DELETE CASCADE,
+    token_hash bytea NOT NULL UNIQUE CHECK (octet_length(token_hash) = 32),
+    expires_at timestamptz NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT sessions_expiry_after_creation CHECK (expires_at > created_at)
+);
+
+CREATE OR REPLACE TRIGGER set_updated_at
+    BEFORE UPDATE ON public.sessions
+    FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE INDEX IF NOT EXISTS sessions_user_id_idx ON public.sessions (user_id);
+CREATE INDEX IF NOT EXISTS sessions_expires_at_idx ON public.sessions (expires_at);
 
 -- Catalog of supported API providers. Populate as integrations are implemented.
 CREATE TABLE IF NOT EXISTS public.api_provider (
@@ -79,7 +98,7 @@ CREATE OR REPLACE TRIGGER set_updated_at
 -- including algorithm identifiers, KDF settings, salt, nonce, and auth tag.
 CREATE TABLE IF NOT EXISTS public.api (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    user_id bigint NOT NULL REFERENCES public."user" (id) ON DELETE CASCADE,
+    user_id bigint NOT NULL REFERENCES public.users (id) ON DELETE CASCADE,
     api_provider_id bigint REFERENCES public.api_provider (id) ON DELETE RESTRICT,
     name text NOT NULL CHECK (btrim(name) <> ''),
     base_url text CHECK (base_url IS NULL OR btrim(base_url) <> ''),
