@@ -21,6 +21,7 @@ internal/
   health/             Health and backend version endpoint
   server/             API startup, dependency wiring, and HTTP server setup
     database.go       PostgreSQL connection pool setup
+    logging.go        HTTP request method, path, status, and duration logging
     repositories.go   Repository dependency wiring
     services.go       Service dependency wiring
     routes.go         Feature route registration

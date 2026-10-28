@@ -35,5 +35,5 @@ func Run(settings config.Config, version string) error {
 
 	slog.Info("Starting server", "url", baseURL)
 	slog.Info("API documentation", "url", baseURL+"/docs")
-	return http.ListenAndServe(address, mux)
+	return http.ListenAndServe(address, logRequests(mux))
 }
