@@ -21,6 +21,14 @@ sudo docker compose ps        # Check status
 sudo docker compose down      # Stop; keeps database data
 ```
 
+## Session lifetime
+
+Set `auth.session_lifetime` in `resources/config/config.yaml` to a positive Go
+duration such as `30m`, `24h`, or `168h`. The default is `24h`. Override it with
+`STELIS_AUTH_SESSION_LIFETIME`; for Compose, set it in `.env` and recreate the
+server. Restart the server after changing the setting. New sessions use the new
+lifetime; existing session expiry times stay as stored.
+
 ## Reapply database setup
 
 Changing `.env` does not update existing database passwords. To apply the current

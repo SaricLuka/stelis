@@ -55,7 +55,9 @@ The server creates a PostgreSQL connection pool and injects the auth repository
 into the auth service, then the service into the HTTP routes. Connections are
 opened lazily when queries run. The user lookup queries PostgreSQL by username.
 `POST /auth/login` accepts a username and password, verifies the bcrypt password
-hash, and returns a `sessionToken` on success. Sessions expire after 24 hours.
+hash, and returns a `sessionToken` on success. Sessions expire after the configured
+`auth.session_lifetime` (default `24h`). The auth service sets `expires_at` before
+passing the session to the repository.
 The handler currently maps all login errors, including database failures, to HTTP 401.
 See [Running Stelis](docs/running.md) for commands.
 

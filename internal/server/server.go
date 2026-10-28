@@ -20,7 +20,7 @@ func Run(settings config.Config, version string) error {
 	defer db.Close()
 
 	repositories := newRepositories(db)
-	services := newServices(repositories)
+	services := newServices(repositories, settings)
 
 	address := net.JoinHostPort(settings.Server.Host, strconv.Itoa(settings.Server.Port))
 	mux := http.NewServeMux()

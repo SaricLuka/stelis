@@ -8,11 +8,12 @@ import (
 )
 
 type Service struct {
-	repository *Repository
+	repository      *Repository
+	sessionLifetime time.Duration
 }
 
-func NewService(repository *Repository) *Service {
-	return &Service{repository: repository}
+func NewService(repository *Repository, sessionLifetime time.Duration) *Service {
+	return &Service{repository: repository, sessionLifetime: sessionLifetime}
 }
 
 func (s *Service) Login(ctx context.Context, username, password string) (string, error) {
@@ -37,7 +38,7 @@ func (s *Service) validateCredentials(ctx context.Context, username, password st
 func (s *Service) createSession(ctx context.Context, userID int64) (sessionToken string, err error) {
 	session := Session{
 		UserID:    userID,
-		ExpiresAt: time.Now().Add(24 * time.Hour),
+		ExpiresAt: time.Now().Add(s.sessionLifetime),
 	}
 	sessionToken, session.TokenHash = generateToken()
 

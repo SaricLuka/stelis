@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/spf13/viper"
 )
@@ -10,6 +11,11 @@ import (
 type Config struct {
 	Server   ServerConfig
 	Database DatabaseConfig
+	Auth     AuthConfig
+}
+
+type AuthConfig struct {
+	SessionLifetime time.Duration
 }
 
 type DatabaseConfig struct {
@@ -32,12 +38,21 @@ func Load(path string) (Config, error) {
 	settings.SetEnvPrefix("STELIS")
 	settings.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
 	settings.AutomaticEnv()
+	settings.SetDefault("auth.session_lifetime", "24h")
 
 	if err := settings.ReadInConfig(); err != nil {
 		return Config{}, fmt.Errorf("load config: %w", err)
 	}
+	sessionLifetime, err := time.ParseDuration(settings.GetString("auth.session_lifetime"))
+	if err != nil {
+		return Config{}, fmt.Errorf("parse auth.session_lifetime: %w", err)
+	}
+	if sessionLifetime <= 0 {
+		return Config{}, fmt.Errorf("auth.session_lifetime must be greater than zero")
+	}
 
 	loaded := Config{
+		Auth: AuthConfig{SessionLifetime: sessionLifetime},
 		Server: ServerConfig{
 			Host: strings.TrimSpace(settings.GetString("server.host")),
 			Port: settings.GetInt("server.port"),
