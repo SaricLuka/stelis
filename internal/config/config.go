@@ -19,12 +19,13 @@ type AuthConfig struct {
 }
 
 type DatabaseConfig struct {
-	Host     string
-	Port     int
-	Name     string
-	User     string
-	Password string
-	SSLMode  string
+	Host       string
+	Port       int
+	Name       string
+	User       string
+	Password   string
+	SSLMode    string
+	LogQueries bool
 }
 
 type ServerConfig struct {
@@ -58,12 +59,13 @@ func Load(path string) (Config, error) {
 			Port: settings.GetInt("server.port"),
 		},
 		Database: DatabaseConfig{
-			Host:     strings.TrimSpace(settings.GetString("database.host")),
-			Port:     settings.GetInt("database.port"),
-			Name:     strings.TrimSpace(settings.GetString("database.name")),
-			User:     strings.TrimSpace(settings.GetString("database.user")),
-			Password: settings.GetString("database.password"),
-			SSLMode:  settings.GetString("database.sslmode"),
+			Host:       strings.TrimSpace(settings.GetString("database.host")),
+			Port:       settings.GetInt("database.port"),
+			Name:       strings.TrimSpace(settings.GetString("database.name")),
+			User:       strings.TrimSpace(settings.GetString("database.user")),
+			Password:   settings.GetString("database.password"),
+			SSLMode:    settings.GetString("database.sslmode"),
+			LogQueries: settings.GetBool("database.log_queries"),
 		},
 	}
 	if loaded.Server.Host == "" {

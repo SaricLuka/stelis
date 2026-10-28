@@ -3,12 +3,14 @@ package server
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/url"
 	"strconv"
 
 	"github.com/SaricLuka/stelis/internal/config"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/tracelog"
 )
 
 func newDatabasePool(ctx context.Context, settings config.DatabaseConfig) (*pgxpool.Pool, error) {
@@ -22,7 +24,27 @@ func newDatabasePool(ctx context.Context, settings config.DatabaseConfig) (*pgxp
 	query.Set("sslmode", settings.SSLMode)
 	databaseURL.RawQuery = query.Encode()
 
-	db, err := pgxpool.New(ctx, databaseURL.String())
+	poolConfig, err := pgxpool.ParseConfig(databaseURL.String())
+	if err != nil {
+		return nil, fmt.Errorf("parse database config: %w", err)
+	}
+	if settings.LogQueries {
+		poolConfig.ConnConfig.Tracer = &tracelog.TraceLog{
+			LogLevel: tracelog.LogLevelInfo,
+			Config:   &tracelog.TraceLogConfig{TimeKey: "duration"},
+			Logger: tracelog.LoggerFunc(func(ctx context.Context, level tracelog.LogLevel, msg string, data map[string]any) {
+				logLevel := slog.LevelInfo
+				if level == tracelog.LogLevelError {
+					logLevel = slog.LevelError
+				} else if level == tracelog.LogLevelWarn {
+					logLevel = slog.LevelWarn
+				}
+				slog.Log(ctx, logLevel, "PostgreSQL "+msg, "details", data)
+			}),
+		}
+	}
+
+	db, err := pgxpool.NewWithConfig(ctx, poolConfig)
 	if err != nil {
 		return nil, fmt.Errorf("create database pool: %w", err)
 	}

@@ -12,3 +12,4 @@ database:
   user: ""
   password: ""
   sslmode: "disable"
+  log_queries: false

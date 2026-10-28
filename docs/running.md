@@ -29,6 +29,30 @@ duration such as `30m`, `24h`, or `168h`. The default is `24h`. Override it with
 server. Restart the server after changing the setting. New sessions use the new
 lifetime; existing session expiry times stay as stored.
 
+## Temporary SQL logging
+
+Query logging is off by default. To enable it for the server:
+
+```sh
+sudo env STELIS_DATABASE_LOG_QUERIES=true docker compose up -d --build server
+sudo docker compose logs -f server
+```
+
+Logs forward pgx trace details to the application logger, including SQL statements,
+bound parameter values, execution time, errors, and command tags such as `SELECT 1`
+or `INSERT 0 1`. Command tags report row counts; returned row contents are not
+included by pgx tracing. pgx truncates long string and byte parameters.
+
+To disable logging, recreate the server with the flag set to false:
+
+```sh
+sudo env STELIS_DATABASE_LOG_QUERIES=false docker compose up -d server
+```
+
+Outside Docker, set `STELIS_DATABASE_LOG_QUERIES=true` before starting the server,
+or set `database.log_queries: true` in `resources/config/config.yaml`. Restart
+the server after changing the setting.
+
 ## Reapply database setup
 
 Changing `.env` does not update existing database passwords. To apply the current
