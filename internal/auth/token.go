@@ -5,9 +5,10 @@ import (
 	"crypto/sha256"
 )
 
-func generateToken() (token string, hash [32]byte) {
+func generateToken() (token string, hash []byte) {
 	token = rand.Text()
-	hash = sha256.Sum256([]byte(token))
+	set := sha256.Sum256([]byte(token))
+	hash = set[:]
 
 	return token, hash
 }

@@ -19,7 +19,7 @@ type User struct {
 type Session struct {
 	ID        int64     `db:"id"`
 	UserID    int64     `db:"user_id"`
-	TokenHash [32]byte  `db:"token_hash"`
+	TokenHash []byte    `db:"token_hash"`
 	ExpiresAt time.Time `db:"expires_at"`
 	CreatedAt time.Time `db:"created_at"`
 	UpdatedAt time.Time `db:"updated_at"`
