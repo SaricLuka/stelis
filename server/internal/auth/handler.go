@@ -21,14 +21,14 @@ type LoginOutput struct {
 }
 
 func RegisterRoutes(api huma.API, service *Service) {
-	huma.Post(api, "/auth/login", func(ctx context.Context, input *LoginInput) (output *LoginOutput, err error) {
-		output = &LoginOutput{}
-		output.Body.SessionToken, err = service.Login(ctx, input.Body.Username, input.Body.Password)
+	huma.Post(api, "/auth/login", func(ctx context.Context, input *LoginInput) (*LoginOutput, error) {
+		token, err := service.Login(ctx, input.Body.Username, input.Body.Password)
 		if err != nil {
 			serror.New("Login failed", err).Log()
 			return nil, huma.Error401Unauthorized("Wrong Username or Password.")
 		}
-
+		output := &LoginOutput{}
+		output.Body.SessionToken = token
 		return output, nil
 	})
 }

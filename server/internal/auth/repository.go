@@ -64,9 +64,8 @@ func (r *Repository) CreateSession(ctx context.Context, session Session) error {
 		VALUES (@user_id,
 		        @token_hash,
 		        @expires_at)
-		RETURNING id
 	`
-	err := r.db.QueryRow(ctx, query, pgx.StructArgs(session)).Scan(&session.ID)
+	_, err := r.db.Exec(ctx, query, pgx.StructArgs(session))
 	if err != nil {
 		return serror.New("create session", err)
 	}
