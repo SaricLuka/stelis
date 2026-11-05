@@ -1,9 +1,11 @@
 # Project organization
 
-- Keep `cmd/<program>/main.go` focused on configuration, dependency wiring, and process lifecycle.
-- Put application code in responsibility-specific packages under `internal/`; do not add Go files directly to `internal/`.
-- Keep HTTP server setup and route wiring in `internal/server`, configuration in `internal/config`, and terminal UI code in `internal/tui` when implemented.
-- Organize HTTP handlers, services, and repositories by feature under `internal/`; add each layer only when needed. Keep health and version handlers in `internal/health`.
+- Keep `cmd/server/main.go`, `cmd/tui/main.go`, and `cmd/stelis/main.go` focused on configuration, dependency wiring, and process lifecycle.
+- Keep one root Go module for the backend and TUI.
+- Keep the public backend startup API and dependency wiring in the `server` package.
+- Put backend implementation code in responsibility-specific packages under `server/internal/`; do not add Go files directly to `server/internal/`.
+- Keep HTTP server setup, route wiring, and middleware in `server/internal/httpserver`, configuration in `server/internal/config`, and terminal UI code in `tui/internal/` when implemented.
+- Organize HTTP handlers, services, and repositories by feature under `server/internal/`; add each layer only when needed. Keep health and version handlers in `server/internal/health`.
 - Add feature packages such as `chat`, `provider`, and `storage` when implementing those responsibilities; do not scaffold empty packages.
 - Keep transport and UI concerns out of application logic, and keep package dependencies acyclic.
 - Split growing packages along clear responsibilities rather than creating catch-all `utils`, `helpers`, or `common` packages.

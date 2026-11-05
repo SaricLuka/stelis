@@ -7,43 +7,64 @@ setup commands.
 ## Project structure
 
 ```text
+go.mod                Single module shared by the backend and TUI
 cmd/
-  server/
-    main.go           Server configuration and process lifecycle
-  tui/main.go          Terminal interface entry point
-internal/
-  auth/               Login handler, service, and PostgreSQL repository
-    handler.go        HTTP request/response types and login route
-    service.go        Password verification and session creation
-    repository.go     User lookup and session persistence
-    token.go          Random session tokens and SHA-256 hashing
-  config/             Configuration loading and validation
-  health/             Health and backend version endpoint
-  server/             API startup, dependency wiring, and HTTP server setup
-    database.go       PostgreSQL connection pool setup
-    logging.go        HTTP request method, path, status, and duration logging
-    repositories.go   Repository dependency wiring
-    services.go       Service dependency wiring
-    routes.go         Feature route registration
-resources/
-  config/             Runtime configuration files
+  server/main.go      Backend entry point and process lifecycle
+  tui/main.go         Terminal interface entry point (currently a placeholder)
+  stelis/main.go      Combined backend and TUI entry point
+server/
+  VERSION             Backend version embedded at build time
+  version.go          Public backend Version() accessor
+  server.go           Public startup API and dependency wiring
+  database.go         PostgreSQL connection pool setup
+  repositories.go     Repository dependency wiring
+  services.go         Service dependency wiring
+  resources/
+    config/           Backend runtime configuration files
+  internal/
+    auth/             Login handler, service, and PostgreSQL repository
+      handler.go      HTTP request/response types and login route
+      service.go      Password verification and session creation
+      repository.go   User lookup and session persistence
+      token.go        Random session tokens and SHA-256 hashing
+    config/           Configuration loading and validation
+    health/           Health and backend version endpoint
+    httpserver/       HTTP server setup, routing, and middleware
+      server.go       HTTP listener and OpenAPI setup
+      routes.go       Feature route registration
+      logging.go      HTTP request method, path, status, and duration logging
+tui/
+  VERSION             Frontend version embedded at build time
+  version.go          Public frontend Version() accessor
+  tui.go              Public TUI startup API (currently a placeholder)
 scripts/              Build, development, and PostgreSQL setup scripts
 docs/                 Project documentation
 ```
 
-Keep executable entry points small. Application code belongs in named packages
-under `internal`, grouped by responsibility rather than collected at its root.
+Keep executable entry points small. The public `server` package loads backend
+configuration and wires dependencies; HTTP setup belongs in
+`server/internal/httpserver`. Backend implementation packages under
+`server/internal` can only be imported by code within `server/`. The combined
+entry point calls `server.Run(ctx, configPath)` and `tui.Run(ctx)` and
+cancels both when either returns or the process receives a shutdown signal.
+The HTTP server drains active requests for up to five seconds on shutdown.
+The combined command reports both `server.Version()` and `tui.Version()` on
+startup. Each component embeds its own `VERSION` file, so runtime version files
+are not required. The TUI currently logs a placeholder message and waits for
+cancellation.
+TUI implementation packages belong under `tui/internal`
+when implemented.
 
-As features are implemented, add packages such as `chat` for conversation logic,
-`provider` for AI integrations, `storage` for persistence, and `tui` for terminal
-screens. Create packages when they have code to own, and split larger packages
-into focused subpackages when their responsibilities become distinct.
+As features are implemented, add backend packages such as `chat` for conversation
+logic, `provider` for AI integrations, and `storage` for persistence. Create
+packages when they have code to own, and split larger packages into focused
+subpackages when their responsibilities become distinct.
 
 Feature packages own their handlers, services, and repositories as needed.
 HTTP handlers and terminal screens call application logic. Application logic
-should not depend on HTTP or terminal UI packages. Internal packages may import
-each other, but imports must remain acyclic. Avoid catch-all packages such as
-`utils`, `helpers`, or `common`; keep helpers with the feature that uses them.
+should not depend on HTTP or terminal UI packages. Package imports must remain
+acyclic. Avoid catch-all packages such as `utils`, `helpers`, or `common`; keep
+helpers with the feature that uses them.
 
 ## PostgreSQL setup
 
