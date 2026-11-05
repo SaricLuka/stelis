@@ -48,8 +48,8 @@ func Run(ctx context.Context, settings config.ServerConfig, version string, auth
 
 	baseURL := "http://localhost:" + strconv.Itoa(settings.Port)
 
-	slog.Info("Starting server", "url", baseURL)
-	slog.Info("API documentation", "url", baseURL+"/docs")
+	slog.Info("Starting server", "url.full", baseURL)
+	slog.Info("API documentation", "url.full", baseURL+"/docs")
 	err = srv.Serve(listener)
 	close(stopped)
 	<-shutdownDone

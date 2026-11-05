@@ -8,6 +8,9 @@ setup commands.
 
 ```text
 go.mod                Single module shared by the backend and TUI
+internal/
+  logging/            ECS JSON and text logger configuration
+  serror/             Structured diagnostic errors shared by startup and backend code
 cmd/
   server/main.go      Backend entry point and process lifecycle
 server/
@@ -30,7 +33,7 @@ server/
     httpserver/       HTTP server setup, routing, and middleware
       server.go       HTTP listener and OpenAPI setup
       routes.go       Feature route registration
-      logging.go      HTTP request method, path, status, and duration logging
+      logging.go      ECS HTTP request method, path, status, and duration logging
 tui/
   VERSION             Frontend version embedded at build time
   version.go          Public frontend Version() accessor
@@ -77,6 +80,36 @@ hash, and returns a `sessionToken` on success. Sessions expire after the configu
 `auth.session_lifetime` (default `24h`). The auth service sets `expires_at` before
 passing the session to the repository.
 The handler currently maps all login errors, including database failures, to HTTP 401.
+Create diagnostic errors with `serror.New("message")`, or wrap an existing error
+with `serror.New("operation", err)`. Passing an explicit nil cause returns nil.
+Login failures are logged once by the handler. `serror.New("operation", err)`
+captures the original caller's file and line; further wrapping preserves that
+origin and adds operations to the cause chain for `errors.Is` and
+`errors.As`. The error's `Log()` method writes its operation, source location,
+and the full cause chain in the error message through the configured logger. The handler calls
+`serror.New("Login failed", err).Log()`; passwords and session tokens are
+not added as context.
+Errors capture their creation time and default to the error log level. Set
+`err.Level` to change severity and `err.SessionID` to attach a diagnostic session
+identifier (never the bearer token). `Log()` preserves that timestamp and
+respects the configured logger's minimum level. Empty session IDs are omitted;
+login failures have no established session to attach.
+The first enabled `Log()` call generates a time-ordered UUID v7 using
+`github.com/google/uuid`, included as
+`error.id` and available through `err.UUID()`. Later log calls reuse that ID;
+errors filtered out by the log level do not receive an ID.
+The backend configures logs on stderr at the minimum
+`STELIS_LOG_LEVEL` (`info` by default; also `debug`, `warn`, or `error`). `STELIS_LOG_FORMAT=text` selects `time - level - [session-id] - message`
+with colored levels and unlabeled values; a missing session ID appears as `[]`. The default
+`ecs` selects newline-delimited ECS 9.5.0 JSON. Events use `@timestamp`, `log.level`, `message`,
+`ecs.version`, and `log.origin` (source file, line, and function). Error fields
+are `error.id`, `error.message`, and `error.type`; cause chains are included in
+`error.message`. Text output includes the error message once and omits error types
+and UUIDs. Session identifiers use Elastic APM's `session.id` convention
+when supplied. A log collector must parse the JSON before indexing it in
+Elasticsearch; the application does not send logs directly to Elasticsearch.
+HTTP logs use `http.request.method`, `url.path`, `http.response.status_code`,
+and `event.duration` in nanoseconds. Startup URLs use `url.full`.
 See [Running Stelis](docs/running.md) for commands.
 
 The initial schema contains:

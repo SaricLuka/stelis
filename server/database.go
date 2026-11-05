@@ -30,16 +30,10 @@ func newDatabasePool(ctx context.Context, settings config.DatabaseConfig) (*pgxp
 	}
 	if settings.LogQueries {
 		poolConfig.ConnConfig.Tracer = &tracelog.TraceLog{
-			LogLevel: tracelog.LogLevelInfo,
+			LogLevel: tracelog.LogLevelDebug,
 			Config:   &tracelog.TraceLogConfig{TimeKey: "duration"},
-			Logger: tracelog.LoggerFunc(func(ctx context.Context, level tracelog.LogLevel, msg string, data map[string]any) {
-				logLevel := slog.LevelInfo
-				if level == tracelog.LogLevelError {
-					logLevel = slog.LevelError
-				} else if level == tracelog.LogLevelWarn {
-					logLevel = slog.LevelWarn
-				}
-				slog.Log(ctx, logLevel, "PostgreSQL "+msg, "details", data)
+			Logger: tracelog.LoggerFunc(func(ctx context.Context, _ tracelog.LogLevel, msg string, data map[string]any) {
+				slog.Log(ctx, slog.LevelDebug, "PostgreSQL "+msg, "details", data)
 			}),
 		}
 	}

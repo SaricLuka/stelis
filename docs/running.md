@@ -35,6 +35,49 @@ requests to complete.
 
 The Windows packaging script includes the backend executable and its configuration.
 
+## Log format
+
+The backend writes logs to stderr. Set `STELIS_LOG_LEVEL` to `debug`, `info`
+(default), `warn`, or `error` to choose the minimum level.
+Choose the format with `STELIS_LOG_FORMAT`:
+
+- `ecs` (default): newline-delimited JSON using Elastic Common Schema (ECS) 9.5.0,
+  suitable for Elasticsearch.
+- `text`: `time - level - [session-id] - message`, with colored levels and no field labels.
+  Additional values, such as URLs and request details, follow the message. Missing
+  session IDs appear as `[]`. DEBUG is cyan, INFO green, WARN yellow, and ERROR red.
+
+Example text output (the level is colored in the terminal):
+
+```text
+2026-11-05 17:08:06.401 - INFO - [] - Starting server http://localhost:3611
+2026-11-05 17:08:07.125 - INFO - [session-123] - HTTP request GET /health 200 2ms
+```
+
+For Docker Compose, set `STELIS_LOG_FORMAT=text` (or `ecs`) in `.env`, then
+recreate the server:
+
+```sh
+docker compose up -d --build server
+docker compose logs -f server
+```
+
+For a local binary, set the environment variable when starting it:
+
+```sh
+STELIS_LOG_FORMAT=text ./dist/stelis-server
+```
+
+Local binaries read logging settings from environment variables. Unsupported formats cause startup to fail with a clear error.
+
+ECS logs include `@timestamp`, `log.level`, `message`,
+`ecs.version`, and source location fields. Configure your log collector to parse
+the JSON before sending it to Elasticsearch. Error UUIDs are indexed as
+`error.id`; an attached diagnostic session identifier appears as `session.id`.
+Text logs show the complete error message once and omit the Go error type and UUID.
+Failures before logging is configured use a bootstrap ECS logger; startup errors
+include the same diagnostic fields as backend errors.
+
 ## Everyday commands
 
 ```sh
@@ -53,10 +96,11 @@ lifetime; existing session expiry times stay as stored.
 
 ## Temporary SQL logging
 
-Query logging is off by default. To enable it for the server:
+Database logs are emitted at DEBUG. Query logging is off by default. To see
+database logs, enable both query logging and the DEBUG level:
 
 ```sh
-sudo env STELIS_DATABASE_LOG_QUERIES=true docker compose up -d --build server
+sudo env STELIS_LOG_LEVEL=debug STELIS_DATABASE_LOG_QUERIES=true docker compose up -d --build server
 sudo docker compose logs -f server
 ```
 
@@ -73,7 +117,7 @@ sudo env STELIS_DATABASE_LOG_QUERIES=false docker compose up -d server
 
 Outside Docker, set `STELIS_DATABASE_LOG_QUERIES=true` before starting the server,
 or set `database.log_queries: true` in `server/resources/config/config.yaml`. Restart
-the server after changing the setting.
+the server after changing the setting. Set `STELIS_LOG_LEVEL=debug` as well.
 
 ## Reapply database setup
 

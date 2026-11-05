@@ -2,9 +2,9 @@ package auth
 
 import (
 	"context"
-	"fmt"
 	"time"
 
+	"github.com/SaricLuka/stelis/internal/serror"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -51,7 +51,7 @@ func (r *Repository) GetUserByUsername(ctx context.Context, username string) (Us
 		&user.RoleID,
 	)
 	if err != nil {
-		return User{}, fmt.Errorf("get user by username: %w", err)
+		return User{}, serror.New("get user by username", err)
 	}
 	return user, nil
 }
@@ -68,7 +68,7 @@ func (r *Repository) CreateSession(ctx context.Context, session Session) error {
 	`
 	err := r.db.QueryRow(ctx, query, pgx.StructArgs(session)).Scan(&session.ID)
 	if err != nil {
-		return fmt.Errorf("create session: %w", err)
+		return serror.New("create session", err)
 	}
 
 	return nil

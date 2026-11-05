@@ -22,10 +22,10 @@ func logRequests(next http.Handler) http.Handler {
 			status = http.StatusOK
 		}
 		slog.InfoContext(r.Context(), "HTTP request",
-			"method", r.Method,
-			"path", r.URL.Path,
-			"status", status,
-			"duration", time.Since(start),
+			"http.request.method", r.Method,
+			"url.path", r.URL.Path,
+			"http.response.status_code", status,
+			"event.duration", time.Since(start).Nanoseconds(),
 		)
 	})
 }

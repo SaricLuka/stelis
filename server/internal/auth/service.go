@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/SaricLuka/stelis/internal/serror"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -30,7 +31,7 @@ func (s *Service) validateCredentials(ctx context.Context, username, password st
 		return User{}, err
 	}
 	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)); err != nil {
-		return User{}, err
+		return User{}, serror.New("verify password", err)
 	}
 	return user, nil
 }

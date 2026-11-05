@@ -2,17 +2,24 @@ package main
 
 import (
 	"context"
-	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
 
+	"github.com/SaricLuka/stelis/internal/logging"
+	"github.com/SaricLuka/stelis/internal/serror"
 	"github.com/SaricLuka/stelis/server"
 )
 
 func main() {
+	// Bootstrap logging is available even if environment or logger setup fails.
+	logging.Bootstrap(os.Stderr)
+	if err := logging.Configure(os.Stderr); err != nil {
+		serror.New("Configure logging", err).Log()
+		os.Exit(1)
+	}
 	if err := runServer(); err != nil {
-		slog.Error("Server failed", "error", err)
+		serror.New("Server failed", err).Log()
 		os.Exit(1)
 	}
 }

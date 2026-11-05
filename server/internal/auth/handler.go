@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 
+	"github.com/SaricLuka/stelis/internal/serror"
 	"github.com/danielgtaylor/huma/v2"
 )
 
@@ -24,6 +25,7 @@ func RegisterRoutes(api huma.API, service *Service) {
 		output = &LoginOutput{}
 		output.Body.SessionToken, err = service.Login(ctx, input.Body.Username, input.Body.Password)
 		if err != nil {
+			serror.New("Login failed", err).Log()
 			return nil, huma.Error401Unauthorized("Wrong Username or Password.")
 		}
 
