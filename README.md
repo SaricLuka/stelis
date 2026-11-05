@@ -2,13 +2,15 @@
 Modern, quick and easy interface for AI.
 
 See [Running Stelis](docs/running.md) for startup, logs, shutdown, and database
-setup commands.
+setup commands. Copy `.env.example` to `.env` and edit it for your environment;
+application defaults live in Go, and no YAML configuration is needed.
 
 ## Project structure
 
 ```text
 go.mod                Single module shared by the backend and TUI
 internal/
+  envfile/            Optional .env loading that preserves environment overrides
   logging/            ECS JSON and text logger configuration
   serror/             Structured diagnostic errors shared by startup and backend code
 cmd/
@@ -20,15 +22,13 @@ server/
   database.go         PostgreSQL connection pool setup
   repositories.go     Repository dependency wiring
   services.go         Service dependency wiring
-  resources/
-    config/           Backend runtime configuration files
   internal/
     auth/             Login handler, service, and PostgreSQL repository
       handler.go      HTTP request/response types and login route
       service.go      Password verification and session creation
       repository.go   User lookup and session persistence
       token.go        Random session tokens and SHA-256 hashing
-    config/           Configuration loading and validation
+    config/           Environment settings, defaults, and validation
     health/           Health and backend version endpoint
     httpserver/       HTTP server setup, routing, and middleware
       server.go       HTTP listener and OpenAPI setup
@@ -46,11 +46,11 @@ Keep executable entry points small. The public `server` package loads backend
 configuration and wires dependencies; HTTP setup belongs in
 `server/internal/httpserver`. Backend implementation packages under
 `server/internal` can only be imported by code within `server/`. The backend
-entry point calls `server.Run(ctx, configPath)` and cancels it when the process
-receives a shutdown signal. The HTTP server drains active requests for up to five
-seconds. The backend and TUI packages embed their own `VERSION` files, so runtime
-version files are not required. The TUI package remains a placeholder with no
-executable entry point.
+entry point calls `server.Run(ctx)` and cancels it when the process receives a
+shutdown signal. The HTTP server drains active requests for up to five seconds.
+The backend and TUI packages embed their own `VERSION` files, so runtime version
+files are not required. The TUI package remains a placeholder with no executable
+entry point.
 TUI implementation packages belong under `tui/internal`
 when implemented.
 
@@ -77,7 +77,7 @@ into the auth service, then the service into the HTTP routes. Connections are
 opened lazily when queries run. The user lookup queries PostgreSQL by username.
 `POST /auth/login` accepts a username and password, verifies the bcrypt password
 hash, and returns a `sessionToken` on success. Sessions expire after the configured
-`auth.session_lifetime` (default `24h`). The auth service sets `expires_at` before
+`STELIS_AUTH_SESSION_LIFETIME` (default `24h`). The auth service sets `expires_at` before
 passing the session to the repository.
 The handler currently maps all login errors, including database failures, to HTTP 401.
 Create diagnostic errors with `serror.New("message")`, or wrap an existing error
@@ -98,7 +98,8 @@ The first enabled `Log()` call generates a time-ordered UUID v7 using
 `github.com/google/uuid`, included as
 `error.id` and available through `err.UUID()`. Later log calls reuse that ID;
 errors filtered out by the log level do not receive an ID.
-The backend configures logs on stderr at the minimum
+The backend entry point loads an optional `.env` from the working directory without
+replacing existing environment variables, then configures logs on stderr at the minimum
 `STELIS_LOG_LEVEL` (`info` by default; also `debug`, `warn`, or `error`). `STELIS_LOG_FORMAT=text` selects `time - level - [session-id] - message`
 with colored levels and unlabeled values; a missing session ID appears as `[]`. The default
 `ecs` selects newline-delimited ECS 9.5.0 JSON. Events use `@timestamp`, `log.level`, `message`,

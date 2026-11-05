@@ -1,12 +1,32 @@
 # Running Stelis
 
 The container setup requires Docker Compose; local builds require Go.
-Run commands from the project root.
+Run commands from the project root. Copy the example configuration once:
+
+```sh
+cp .env.example .env
+```
+
+Edit `.env` to set database passwords and any other settings before starting.
+All available settings are listed in `.env.example`. The backend loads `.env`
+from its working directory; existing environment variables take precedence,
+then `.env`, then Go defaults. A missing `.env` is allowed when the environment
+supplies the settings. Invalid values fail startup with an error naming the setting.
+
+Compose reads `.env` and passes settings to the containers. Inside Compose, the
+server always listens on `0.0.0.0` and connects to `postgres:5432`;
+`STELIS_SERVER_HOST`, `STELIS_DATABASE_HOST`, and `STELIS_DATABASE_PORT` in `.env`
+apply to local binaries. `STELIS_SERVER_PORT` also controls the published HTTP port.
+`POSTGRES_PORT` controls the database port published on the host; if you change it,
+set `STELIS_DATABASE_PORT` to match when running a local binary.
+
+The commands below use Docker Desktop's active context without `sudo`. When using
+the system Docker Engine, add `sudo` if your user lacks permission to access it.
 
 ## Start
 
 ```sh
-sudo docker compose up -d --build
+docker compose up -d --build
 ```
 
 Server: <http://localhost:3611>. `GET /health` returns `{"stelis":"0.0.1"}`.
@@ -24,7 +44,7 @@ the project root:
 go build -o dist/stelis-server ./cmd/server
 ```
 
-Run the backend from the project root so it can read `server/resources/config/config.yaml`:
+Run the backend from the project root so it can read `.env`:
 
 ```sh
 ./dist/stelis-server
@@ -33,7 +53,9 @@ Run the backend from the project root so it can read `server/resources/config/co
 Ctrl+C stops the backend; HTTP shutdown allows up to five seconds for active
 requests to complete.
 
-The Windows packaging script includes the backend executable and its configuration.
+The Windows packaging script includes `stelis-server.exe` and `.env.example`.
+After extracting, copy `.env.example` to `.env` and edit it, then run the executable
+from that directory.
 
 ## Log format
 
@@ -68,7 +90,7 @@ For a local binary, set the environment variable when starting it:
 STELIS_LOG_FORMAT=text ./dist/stelis-server
 ```
 
-Local binaries read logging settings from environment variables. Unsupported formats cause startup to fail with a clear error.
+The backend also loads this setting from `.env`. Unsupported formats cause startup to fail with a clear error.
 
 ECS logs include `@timestamp`, `log.level`, `message`,
 `ecs.version`, and source location fields. Configure your log collector to parse
@@ -81,27 +103,28 @@ include the same diagnostic fields as backend errors.
 ## Everyday commands
 
 ```sh
-sudo docker compose logs -f   # Follow logs; Ctrl+C to exit
-sudo docker compose ps        # Check status
-sudo docker compose down      # Stop; keeps database data
+docker compose logs -f   # Follow logs; Ctrl+C to exit
+docker compose ps        # Check status
+docker compose down      # Stop; keeps database data
 ```
 
 ## Session lifetime
 
-Set `auth.session_lifetime` in `server/resources/config/config.yaml` to a positive Go
-duration such as `30m`, `24h`, or `168h`. The default is `24h`. Override it with
-`STELIS_AUTH_SESSION_LIFETIME`; for Compose, set it in `.env` and recreate the
-server. Restart the server after changing the setting. New sessions use the new
-lifetime; existing session expiry times stay as stored.
+Set `STELIS_AUTH_SESSION_LIFETIME` in `.env` to a positive Go duration such as
+`30m`, `24h`, or `168h`. The default is `24h`. For Compose, recreate the server
+after changing it; restart local binaries. New sessions use the new lifetime;
+existing session expiry times stay as stored.
 
 ## Temporary SQL logging
 
-Database logs are emitted at DEBUG. Query logging is off by default. To see
-database logs, enable both query logging and the DEBUG level:
+Database logs are emitted at DEBUG, including driver errors; application failures
+are still logged separately at ERROR. Query logging is off by default. To enable
+it, set both `STELIS_DATABASE_LOG_QUERIES=true` and `STELIS_LOG_LEVEL=debug` in
+`.env`, or override them for the server:
 
 ```sh
-sudo env STELIS_LOG_LEVEL=debug STELIS_DATABASE_LOG_QUERIES=true docker compose up -d --build server
-sudo docker compose logs -f server
+STELIS_LOG_LEVEL=debug STELIS_DATABASE_LOG_QUERIES=true docker compose up -d --build server
+docker compose logs -f server
 ```
 
 Logs forward pgx trace details to the application logger, including SQL statements,
@@ -112,12 +135,12 @@ included by pgx tracing. pgx truncates long string and byte parameters.
 To disable logging, recreate the server with the flag set to false:
 
 ```sh
-sudo env STELIS_DATABASE_LOG_QUERIES=false docker compose up -d server
+STELIS_DATABASE_LOG_QUERIES=false docker compose up -d server
 ```
 
-Outside Docker, set `STELIS_DATABASE_LOG_QUERIES=true` before starting the server,
-or set `database.log_queries: true` in `server/resources/config/config.yaml`. Restart
-the server after changing the setting. Set `STELIS_LOG_LEVEL=debug` as well.
+Outside Docker, set `STELIS_DATABASE_LOG_QUERIES=true` in `.env` or the environment
+before starting the server, and set `STELIS_LOG_LEVEL=debug`. Restart the server
+after changing either setting.
 
 ## Reapply database setup
 
@@ -125,8 +148,8 @@ Changing `.env` does not update existing database passwords. To apply the curren
 application credentials and rerun setup while keeping existing rows:
 
 ```sh
-sudo docker compose up -d postgres
-sudo docker compose exec postgres sh -c 'psql -X -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/10-setup-db.sql'
+docker compose up -d postgres
+docker compose exec postgres sh -c 'psql -X -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/10-setup-db.sql'
 ```
 
 Existing table changes require migrations.
@@ -135,7 +158,7 @@ If your database was initialized with the old `"user"` table name, run this once
 against the application database before starting the updated backend:
 
 ```sh
-sudo docker compose exec postgres sh -c 'psql -X -U "$POSTGRES_USER" -d "$STELIS_DATABASE_NAME" -v ON_ERROR_STOP=1' <<'SQL'
+docker compose exec postgres sh -c 'psql -X -U "$POSTGRES_USER" -d "$STELIS_DATABASE_NAME" -v ON_ERROR_STOP=1' <<'SQL'
 BEGIN;
 ALTER TABLE public."user" RENAME TO users;
 ALTER INDEX public.user_role_id_idx RENAME TO users_role_id_idx;

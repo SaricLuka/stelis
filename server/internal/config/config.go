@@ -2,10 +2,10 @@ package config
 
 import (
 	"fmt"
+	"os"
+	"strconv"
 	"strings"
 	"time"
-
-	"github.com/spf13/viper"
 )
 
 type Config struct {
@@ -33,47 +33,60 @@ type ServerConfig struct {
 	Port int
 }
 
-func Load(path string) (Config, error) {
-	settings := viper.New()
-	settings.SetConfigFile(path)
-	settings.SetEnvPrefix("STELIS")
-	settings.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
-	settings.AutomaticEnv()
-	settings.SetDefault("auth.session_lifetime", "24h")
-
-	if err := settings.ReadInConfig(); err != nil {
-		return Config{}, fmt.Errorf("load config: %w", err)
-	}
-	sessionLifetime, err := time.ParseDuration(settings.GetString("auth.session_lifetime"))
+// Load reads backend settings from the environment, using defaults for unset values.
+func Load() (Config, error) {
+	serverPort, err := port("STELIS_SERVER_PORT", "3611")
 	if err != nil {
-		return Config{}, fmt.Errorf("parse auth.session_lifetime: %w", err)
+		return Config{}, err
 	}
-	if sessionLifetime <= 0 {
-		return Config{}, fmt.Errorf("auth.session_lifetime must be greater than zero")
+	databasePort, err := port("STELIS_DATABASE_PORT", "5432")
+	if err != nil {
+		return Config{}, err
 	}
-
+	sessionLifetime, err := time.ParseDuration(value("STELIS_AUTH_SESSION_LIFETIME", "24h"))
+	if err != nil || sessionLifetime <= 0 {
+		return Config{}, fmt.Errorf("STELIS_AUTH_SESSION_LIFETIME must be a positive Go duration, such as 24h")
+	}
+	logQueries, err := strconv.ParseBool(value("STELIS_DATABASE_LOG_QUERIES", "false"))
+	if err != nil {
+		return Config{}, fmt.Errorf("STELIS_DATABASE_LOG_QUERIES must be a boolean")
+	}
 	loaded := Config{
 		Auth: AuthConfig{SessionLifetime: sessionLifetime},
 		Server: ServerConfig{
-			Host: strings.TrimSpace(settings.GetString("server.host")),
-			Port: settings.GetInt("server.port"),
+			Host: strings.TrimSpace(value("STELIS_SERVER_HOST", "127.0.0.1")),
+			Port: serverPort,
 		},
 		Database: DatabaseConfig{
-			Host:       strings.TrimSpace(settings.GetString("database.host")),
-			Port:       settings.GetInt("database.port"),
-			Name:       strings.TrimSpace(settings.GetString("database.name")),
-			User:       strings.TrimSpace(settings.GetString("database.user")),
-			Password:   settings.GetString("database.password"),
-			SSLMode:    settings.GetString("database.sslmode"),
-			LogQueries: settings.GetBool("database.log_queries"),
+			Host:       strings.TrimSpace(value("STELIS_DATABASE_HOST", "127.0.0.1")),
+			Port:       databasePort,
+			Name:       strings.TrimSpace(value("STELIS_DATABASE_NAME", "stelis-db")),
+			User:       strings.TrimSpace(value("STELIS_DATABASE_USER", "")),
+			Password:   value("STELIS_DATABASE_PASSWORD", ""),
+			SSLMode:    value("STELIS_DATABASE_SSLMODE", "disable"),
+			LogQueries: logQueries,
 		},
 	}
 	if loaded.Server.Host == "" {
-		return Config{}, fmt.Errorf("server.host must not be empty")
+		return Config{}, fmt.Errorf("STELIS_SERVER_HOST must not be empty")
 	}
-	if loaded.Server.Port < 1 || loaded.Server.Port > 65535 {
-		return Config{}, fmt.Errorf("server.port must be between 1 and 65535")
+	if loaded.Database.Host == "" {
+		return Config{}, fmt.Errorf("STELIS_DATABASE_HOST must not be empty")
 	}
-
 	return loaded, nil
+}
+
+func value(key, fallback string) string {
+	if v, ok := os.LookupEnv(key); ok {
+		return v
+	}
+	return fallback
+}
+
+func port(key, fallback string) (int, error) {
+	v, err := strconv.Atoi(value(key, fallback))
+	if err != nil || v < 1 || v > 65535 {
+		return 0, fmt.Errorf("%s must be an integer between 1 and 65535", key)
+	}
+	return v, nil
 }

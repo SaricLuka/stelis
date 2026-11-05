@@ -8,8 +8,8 @@ import (
 )
 
 // Run loads the backend configuration and starts the HTTP server.
-func Run(ctx context.Context, configPath string) error {
-	settings, err := config.Load(configPath)
+func Run(ctx context.Context) error {
+	settings, err := config.Load()
 	if err != nil {
 		return err
 	}
