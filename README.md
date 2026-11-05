@@ -10,8 +10,6 @@ setup commands.
 go.mod                Single module shared by the backend and TUI
 cmd/
   server/main.go      Backend entry point and process lifecycle
-  tui/main.go         Terminal interface entry point (currently a placeholder)
-  stelis/main.go      Combined backend and TUI entry point
 server/
   VERSION             Backend version embedded at build time
   version.go          Public backend Version() accessor
@@ -44,14 +42,12 @@ docs/                 Project documentation
 Keep executable entry points small. The public `server` package loads backend
 configuration and wires dependencies; HTTP setup belongs in
 `server/internal/httpserver`. Backend implementation packages under
-`server/internal` can only be imported by code within `server/`. The combined
-entry point calls `server.Run(ctx, configPath)` and `tui.Run(ctx)` and
-cancels both when either returns or the process receives a shutdown signal.
-The HTTP server drains active requests for up to five seconds on shutdown.
-The combined command reports both `server.Version()` and `tui.Version()` on
-startup. Each component embeds its own `VERSION` file, so runtime version files
-are not required. The TUI currently logs a placeholder message and waits for
-cancellation.
+`server/internal` can only be imported by code within `server/`. The backend
+entry point calls `server.Run(ctx, configPath)` and cancels it when the process
+receives a shutdown signal. The HTTP server drains active requests for up to five
+seconds. The backend and TUI packages embed their own `VERSION` files, so runtime
+version files are not required. The TUI package remains a placeholder with no
+executable entry point.
 TUI implementation packages belong under `tui/internal`
 when implemented.
 

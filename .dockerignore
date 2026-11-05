@@ -6,5 +6,4 @@ dist
 .env
 .env.*
 scripts
-cmd/tui
 tui

@@ -10,45 +10,30 @@ sudo docker compose up -d --build
 ```
 
 Server: <http://localhost:3611>. `GET /health` returns `{"stelis":"0.0.1"}`.
-Edit `server/VERSION` for the backend or `tui/VERSION` for the frontend, then
-rebuild the corresponding binary. Versions are embedded at build time. The
-combined binary reports both versions on startup.
+Edit `server/VERSION` and rebuild to change the backend version. The version is
+embedded at build time.
 API docs: <http://localhost:3611/docs>. OpenAPI: <http://localhost:3611/openapi.json>.
 Database setup runs automatically on first startup.
 
-## Build separate binaries
+## Build the standalone backend
 
-The backend and TUI share the root `go.mod`. Build them independently from the
-project root:
+The backend and TUI share the root `go.mod`. Build the standalone backend from
+the project root:
 
 ```sh
 go build -o dist/stelis-server ./cmd/server
-go build -o dist/stelis-tui ./cmd/tui
 ```
 
-The standalone TUI currently logs a placeholder message and waits for Ctrl+C. Run the backend from the project
-root so it can read `server/resources/config/config.yaml`:
+Run the backend from the project root so it can read `server/resources/config/config.yaml`:
 
 ```sh
 ./dist/stelis-server
 ```
 
-## Build the combined binary
+Ctrl+C stops the backend; HTTP shutdown allows up to five seconds for active
+requests to complete.
 
-```sh
-go build -o dist/stelis ./cmd/stelis
-./dist/stelis
-```
-
-Run from the project root so the binary can read
-`server/resources/config/config.yaml`. This starts the backend and the TUI placeholder
-in the same process. The TUI currently logs a message and waits for cancellation;
-terminal screens are not implemented yet. Ctrl+C stops both components. A failure
-in either component also stops the other; HTTP shutdown allows up to five seconds
-for active requests to complete. The backend still needs PostgreSQL configured
-as described above.
-
-The Windows packaging script builds and includes all three executables.
+The Windows packaging script includes the backend executable and its configuration.
 
 ## Everyday commands
 
