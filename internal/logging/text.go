@@ -19,7 +19,7 @@ type textHandler struct {
 	output io.Writer
 	mu     *sync.Mutex
 	level  slog.Leveler
-	groups []string
+	prefix string
 	fields []textField
 }
 
@@ -38,7 +38,7 @@ func (h *textHandler) Enabled(_ context.Context, level slog.Level) bool {
 func (h *textHandler) Handle(_ context.Context, record slog.Record) error {
 	fields := append([]textField(nil), h.fields...)
 	record.Attrs(func(attr slog.Attr) bool {
-		fields = appendTextFields(fields, h.groups, attr)
+		fields = appendTextFields(fields, h.prefix, attr)
 		return true
 	})
 	session := ""
@@ -46,8 +46,9 @@ func (h *textHandler) Handle(_ context.Context, record slog.Record) error {
 	var values []string
 	for _, field := range fields {
 		value := textValue(field)
+		key := "." + field.key
 		switch {
-		case field.key == "error.message" || strings.HasSuffix(field.key, ".error.message"):
+		case strings.HasSuffix(key, ".error.message"):
 			// Structured application errors already include the operation and cause.
 			if value == message || strings.HasPrefix(value, message+":") {
 				message = value
@@ -55,13 +56,12 @@ func (h *textHandler) Handle(_ context.Context, record slog.Record) error {
 				message += ": " + value
 			}
 			continue
-		case field.key == "error" || strings.HasSuffix(field.key, ".error"):
+		case strings.HasSuffix(key, ".error"):
 			if _, ok := field.value.Any().(error); ok {
 				message += ": " + value
 				continue
 			}
-		case field.key == "error.type" || field.key == "error.id" ||
-			strings.HasSuffix(field.key, ".error.type") || strings.HasSuffix(field.key, ".error.id"):
+		case strings.HasSuffix(key, ".error.type"), strings.HasSuffix(key, ".error.id"):
 			// Machine-oriented error metadata remains available in ECS output.
 			continue
 		}
@@ -88,7 +88,7 @@ func (h *textHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
 	clone := *h
 	clone.fields = append([]textField(nil), h.fields...)
 	for _, attr := range attrs {
-		clone.fields = appendTextFields(clone.fields, h.groups, attr)
+		clone.fields = appendTextFields(clone.fields, h.prefix, attr)
 	}
 	return &clone
 }
@@ -98,29 +98,25 @@ func (h *textHandler) WithGroup(name string) slog.Handler {
 		return h
 	}
 	clone := *h
-	clone.groups = append(append([]string(nil), h.groups...), name)
+	clone.prefix += name + "."
 	return &clone
 }
 
-func appendTextFields(fields []textField, groups []string, attr slog.Attr) []textField {
+func appendTextFields(fields []textField, prefix string, attr slog.Attr) []textField {
 	attr.Value = attr.Value.Resolve()
 	if attr.Equal(slog.Attr{}) {
 		return fields
 	}
 	if attr.Value.Kind() == slog.KindGroup {
 		if attr.Key != "" {
-			groups = append(append([]string(nil), groups...), attr.Key)
+			prefix += attr.Key + "."
 		}
 		for _, child := range attr.Value.Group() {
-			fields = appendTextFields(fields, groups, child)
+			fields = appendTextFields(fields, prefix, child)
 		}
 		return fields
 	}
-	key := attr.Key
-	if len(groups) > 0 {
-		key = strings.Join(groups, ".") + "." + key
-	}
-	return append(fields, textField{key: key, value: attr.Value})
+	return append(fields, textField{key: prefix + attr.Key, value: attr.Value})
 }
 
 func textValue(field textField) string {
@@ -131,9 +127,9 @@ func textValue(field textField) string {
 	return singleLine(field.value.String())
 }
 
-func singleLine(value string) string {
-	return strings.NewReplacer("\n", `\n`, "\r", `\r`, "\x1b", `\x1b`).Replace(value)
-}
+var textEscaper = strings.NewReplacer("\n", `\n`, "\r", `\r`, "\x1b", `\x1b`)
+
+func singleLine(value string) string { return textEscaper.Replace(value) }
 
 func levelColor(level slog.Level) string {
 	switch {

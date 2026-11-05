@@ -27,10 +27,8 @@ func TestFormatSelection(t *testing.T) {
 				t.Fatalf("unexpected log output: %s", line)
 			}
 			if format == "text" {
-				for _, field := range []string{" - \x1b[31mERROR\x1b[0m - [] - Request failed: database unavailable server"} {
-					if !strings.Contains(line, field) {
-						t.Fatalf("missing %q in text output: %s", field, line)
-					}
+				if !strings.HasSuffix(line, " - \x1b[31mERROR\x1b[0m - [] - Request failed: database unavailable server") {
+					t.Fatalf("unexpected text output: %s", line)
 				}
 				if strings.Contains(line, "ecs.version") || json.Valid([]byte(line)) {
 					t.Fatalf("expected text without ECS metadata: %s", line)
