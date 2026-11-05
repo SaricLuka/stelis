@@ -1,7 +1,7 @@
 package server
 
 import (
-	"github.com/SaricLuka/stelis/internal/auth"
+	"github.com/SaricLuka/stelis/server/internal/auth"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 

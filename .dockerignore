@@ -7,3 +7,4 @@ dist
 .env.*
 scripts
 cmd/tui
+tui

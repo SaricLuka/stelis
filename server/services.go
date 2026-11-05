@@ -1,8 +1,8 @@
 package server
 
 import (
-	"github.com/SaricLuka/stelis/internal/auth"
-	"github.com/SaricLuka/stelis/internal/config"
+	"github.com/SaricLuka/stelis/server/internal/auth"
+	"github.com/SaricLuka/stelis/server/internal/config"
 )
 
 type services struct {

@@ -1,8 +1,8 @@
-package server
+package httpserver
 
 import (
-	"github.com/SaricLuka/stelis/internal/auth"
-	"github.com/SaricLuka/stelis/internal/health"
+	"github.com/SaricLuka/stelis/server/internal/auth"
+	"github.com/SaricLuka/stelis/server/internal/health"
 	"github.com/danielgtaylor/huma/v2"
 )
 

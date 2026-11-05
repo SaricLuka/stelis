@@ -1,13 +1,13 @@
 package main
 
 import (
-	"fmt"
+	"context"
 	"log/slog"
 	"os"
-	"strings"
+	"os/signal"
+	"syscall"
 
-	"github.com/SaricLuka/stelis/internal/config"
-	"github.com/SaricLuka/stelis/internal/server"
+	"github.com/SaricLuka/stelis/server"
 )
 
 func main() {
@@ -18,19 +18,8 @@ func main() {
 }
 
 func runServer() error {
-	settings, err := config.Load("resources/config/config.yaml")
-	if err != nil {
-		return err
-	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
-	data, err := os.ReadFile("VERSION")
-	if err != nil {
-		return fmt.Errorf("read VERSION: %w", err)
-	}
-	version := strings.TrimSpace(string(data))
-	if version == "" {
-		return fmt.Errorf("VERSION must not be empty")
-	}
-
-	return server.Run(settings, version)
+	return server.Run(ctx, "server/resources/config/config.yaml")
 }
