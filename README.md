@@ -1,6 +1,8 @@
 # stelis
 Modern, quick and easy interface for AI.
 
+See [TODO.md](TODO.md) for implementation priorities and the course requirements checklist.
+
 See [Running Stelis](docs/running.md) for startup, logs, shutdown, and database
 setup commands. Copy `.env.example` to `.env` and edit it for your environment;
 application defaults live in Go, and no YAML configuration is needed.

@@ -1,0 +1,20 @@
+# TODO
+
+## My tasks
+
+- [ ] Add registration.
+- [ ] Validate request parameters.
+- [ ] Manage API connections.
+- [ ] Add AI API endpoints.
+- [ ] Add admin endpoints.
+
+- [ ] Encrypt API keys, mask them in the UI, and exclude them from logs/responses.
+- [ ] Add AI timeouts, cancellation, rate limits, and message-size limits.
+- [ ] Create, reopen, and delete chats with ownership checks.
+- [ ] Show messages, replies, loading states, and errors.
+
+- [ ] Test auth success/failure, permissions, news, APIs, service failures, uploads, and mobile layouts; record expected/actual results.
+- [ ] Document requirements, dependencies, config, database setup, installation, and startup in README.
+- [ ] Document roles, all endpoints with examples/errors, integrations, test results, and AI-tool usage.
+- [ ] Submit source, DB scripts/demo data, ER diagram, screenshots, paper, slides, and repo link via LMS; share test credentials privately.
+- [ ] Demo the public UI, roles, CMS, access controls, internal/external APIs, errors, database, and code structure.
