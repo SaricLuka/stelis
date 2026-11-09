@@ -2,7 +2,10 @@ module github.com/SaricLuka/stelis
 
 go 1.27.2
 
-require github.com/danielgtaylor/huma/v2 v2.39.1 // OpenAPI
+require (
+	github.com/danielgtaylor/huma/v2 v2.39.1 // OpenAPI
+	github.com/go-playground/validator/v10 v10.30.6 // Shared input validation
+)
 
 require (
 	charm.land/bubbles/v2 v2.2.1 // indirect; Bubble Tea components
@@ -27,13 +30,17 @@ require (
 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
 	github.com/dlclark/regexp2 v1.11.0 // indirect
 	github.com/dustin/go-humanize v1.0.1 // indirect
+	github.com/gabriel-vasile/mimetype v1.4.16 // indirect
 	github.com/go-jose/go-jose/v4 v4.1.6 // indirect
+	github.com/go-playground/locales v0.14.2 // indirect
+	github.com/go-playground/universal-translator v0.18.2 // indirect
 	github.com/google/uuid v1.6.0 // UUIDv7 error identifiers
 	github.com/gorilla/css v1.0.1 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
 	github.com/jackc/pgx/v5 v5.11.0 // indirect; PostgreSQL support
 	github.com/jackc/puddle/v2 v2.2.2 // indirect
+	github.com/leodido/go-urn v1.5.0 // indirect
 	github.com/lucasb-eyer/go-colorful v1.4.1 // indirect
 	github.com/mattn/go-runewidth v0.0.30 // indirect
 	github.com/microcosm-cc/bluemonday v1.0.27 // indirect

@@ -3,9 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
-	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/SaricLuka/stelis/internal/serror"
 	"github.com/jackc/pgx/v5"
@@ -13,12 +11,11 @@ import (
 )
 
 var ErrInvalidCredentials = errors.New("invalid credentials")
-var ErrInvalidRegistration = errors.New("username must contain 3 to 32 characters excluding surrounding spaces, and password must contain 1 to 72 bytes")
 var ErrUsernameTaken = errors.New("username already taken")
 
 type Credentials struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
+	Username string `json:"username" validate:"username" doc:"Unique username containing 3 to 32 ASCII letters, numbers, underscores, or hyphens."`
+	Password string `json:"password" validate:"password" doc:"Required password containing a lowercase letter (a-z), uppercase letter (A-Z), digit (0-9), and special character (punctuation or symbol). At most 72 bytes; spaces do not count as special characters."`
 }
 
 type Token struct {
@@ -47,11 +44,6 @@ func (s *Service) Login(ctx context.Context, credentials Credentials) (Token, er
 }
 
 func (s *Service) Register(ctx context.Context, credentials Credentials) error {
-	usernameLength := utf8.RuneCountInString(strings.Trim(credentials.Username, " "))
-	if usernameLength < 3 || usernameLength > 32 || len(credentials.Password) == 0 || len(credentials.Password) > 72 {
-		return ErrInvalidRegistration
-	}
-
 	passwordHash, err := bcrypt.GenerateFromPassword([]byte(credentials.Password), bcrypt.DefaultCost)
 	if err != nil {
 		return serror.New("hash password", err)

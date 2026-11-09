@@ -15,6 +15,10 @@ internal/
   envfile/            Optional .env loading that preserves environment overrides
   logging/            ECS JSON and text logger configuration
   serror/             Structured diagnostic errors shared by startup and backend code
+  validations/        go-playground validation rules shared by the backend and TUI
+    validator.go      Generic validator setup, registration, and field/message errors
+    username.go       Username rule and messages
+    password.go       Password character rules and bcrypt byte limit
 cmd/
   server/main.go      Backend entry point and process lifecycle
 server/
@@ -25,13 +29,15 @@ server/
   repositories.go     Repository dependency wiring
   services.go         Service dependency wiring
   internal/
-    auth/             Login handler, service, and PostgreSQL repository
-      handler.go      HTTP request/response types and login route
-      service.go      Password verification and session creation
-      repository.go   User lookup and session persistence
+    auth/             Registration, login, and PostgreSQL persistence
+      handler.go      HTTP routes, request/response types, and Huma validation
+      service.go      Registration, password verification, and session creation
+      repository.go   User creation, lookup, and session persistence
       token.go        Random session tokens and SHA-256 hashing
     config/           Environment settings, defaults, and validation
     health/           Health and backend version endpoint
+    httpinput/        Generic Huma request body validation
+      input.go        Input[T] wrapper and shared field-error conversion
     httpserver/       HTTP server setup, routing, and middleware
       server.go       HTTP listener and OpenAPI setup
       routes.go       Feature route registration
@@ -67,6 +73,44 @@ should not depend on HTTP or terminal UI packages. Package imports must remain
 acyclic. Avoid catch-all packages such as `utils`, `helpers`, or `common`; keep
 helpers with the feature that uses them.
 
+## Request validation
+
+Shared rules live in `internal/validations`, which both the backend and Go TUI can
+import. The package uses `go-playground/validator` and returns field names and
+messages without HTTP types or submitted values. Use `validations.Struct(value)`
+for structs with `validate` tags, or `validations.Username(value)` and
+`validations.Password(value)` for individual fields. Struct validation returns
+input problems as `[]FieldError`; a non-nil error means incorrect validator usage.
+
+HTTP handlers use `*httpinput.Input[BodyType]` and read the parsed body through
+`input.Body`. Huma automatically calls the wrapper's resolver before the handler.
+The resolver validates the body and returns HTTP 422 with errors such as
+`body.username`. Incorrect validator usage is logged and returns HTTP 500.
+Huma's `doc` tags describe the rules in OpenAPI; go-playground's tags are not
+translated into OpenAPI constraints automatically. Huma's own validation and
+parsing errors may include rejected values in responses.
+
+Login and registration use `validate:"username"` and `validate:"password"`:
+
+- Usernames contain 3–32 ASCII letters, numbers, underscores, or hyphens. Length
+  and allowed characters have separate error messages.
+- Passwords contain a lowercase ASCII letter, uppercase ASCII letter, digit, and
+  special character (Unicode punctuation or symbol). Each missing requirement
+  has its own message. Spaces do not count as special characters.
+- Passwords are limited to 72 **bytes** for bcrypt. Character-count limits alone
+  cannot enforce this for Unicode passwords.
+
+These rules are stricter than the database's username length constraint. Existing
+accounts must meet the same rules to log in. HTTP requests are validated before
+service calls; calling the service directly bypasses this input validation.
+
+Add reusable string rules in their own file under `internal/validations`. Register
+the tag and its message-producing function with `registerField` in that file's
+`init` function. Supporting custom checks use `register`; built-in checks and their
+messages can be listed in a `[]rule` and run with `checkRules`. Keep `validator.go`
+generic: new rules must not require rule-specific cases there. Add tests beside
+the rules, then apply the tag to request fields and update their `doc` descriptions.
+
 ## PostgreSQL setup
 
 Compose runs PostgreSQL 18 with a persistent `postgres_data` volume and initializes
@@ -81,14 +125,15 @@ opened lazily when queries run. The user lookup queries PostgreSQL by username.
 hash, and returns a `sessionToken` on success. Sessions expire after the configured
 `STELIS_AUTH_SESSION_LIFETIME` (default `24h`). The auth service sets `expires_at` before
 passing the session to the repository.
-Invalid login credentials return HTTP 401; unexpected failures are logged and return
-a generic HTTP 500 response.
+Invalid login input returns HTTP 422; incorrect credentials return HTTP 401.
+Unexpected failures are logged and return a generic HTTP 500 response.
 `POST /auth/register` accepts the same credentials, hashes the password with bcrypt,
 and creates a user assigned to the `user` role. Success returns HTTP 204 without a
-session; call login separately. Invalid registration input returns HTTP 400, an
-existing username returns HTTP 409, and unexpected failures return HTTP 500.
-Registration requires a username of 3–32 characters excluding surrounding spaces
-and a password of 1–72 bytes. The setup script seeds `admin` and `user` roles by name.
+session; call login separately. Invalid registration input returns HTTP 422 with
+field-specific messages in the `errors` array (`location` and `message`). An
+existing username returns HTTP 409 with a `body.username` error, and unexpected
+failures return HTTP 500.
+The setup script seeds `admin` and `user` roles by name.
 For an existing database, rerun setup or insert that role before using registration;
 Docker initialization scripts only run automatically for a new database volume.
 Create diagnostic errors with `serror.New("message")`, or wrap an existing error
