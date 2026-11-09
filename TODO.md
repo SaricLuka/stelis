@@ -2,8 +2,9 @@
 
 ## My tasks
 
-- [ ] Add registration.
-- [ ] Validate request parameters.
+- [x] Add registration with bcrypt password hashing and the default user role.
+- [ ] Validate request parameters for login and future endpoints.
+- [ ] Authenticate requests using sessions, reject expired tokens, and add logout.
 - [ ] Manage API connections.
 - [ ] Add AI API endpoints.
 - [ ] Add admin endpoints.
