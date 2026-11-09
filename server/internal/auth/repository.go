@@ -98,3 +98,33 @@ func (r *Repository) CreateSession(ctx context.Context, session Session) error {
 
 	return nil
 }
+
+func (r *Repository) GetSessionPrincipal(ctx context.Context, tokenHash []byte) (Principal, error) {
+	const query = `
+		SELECT s.id, s.user_id, r.name, s.expires_at
+		FROM public.sessions s
+		JOIN public.users u ON u.id = s.user_id
+		JOIN public.role r ON r.id = u.role_id
+		WHERE s.token_hash = @token_hash
+	`
+	var principal Principal
+	err := r.db.QueryRow(ctx, query, pgx.StrictNamedArgs{"token_hash": tokenHash}).Scan(
+		&principal.SessionID, &principal.UserID, &principal.Role, &principal.ExpiresAt,
+	)
+	if err != nil {
+		return Principal{}, serror.New("get session principal", err)
+	}
+	return principal, nil
+}
+
+func (r *Repository) DeleteSession(ctx context.Context, sessionID int64) error {
+	const query = `
+		DELETE FROM public.sessions
+		WHERE id = @session_id
+	`
+	_, err := r.db.Exec(ctx, query, pgx.StrictNamedArgs{"session_id": sessionID})
+	if err != nil {
+		return serror.New("delete session", err)
+	}
+	return nil
+}

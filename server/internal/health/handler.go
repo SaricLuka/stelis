@@ -3,6 +3,7 @@ package health
 import (
 	"context"
 
+	"github.com/SaricLuka/stelis/server/internal/httpaccess"
 	"github.com/danielgtaylor/huma/v2"
 )
 
@@ -18,5 +19,5 @@ func RegisterRoutes(api huma.API, version string) {
 		output.Body.Version = version
 
 		return output, nil
-	})
+	}, httpaccess.Public)
 }

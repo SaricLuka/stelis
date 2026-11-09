@@ -7,6 +7,7 @@ import (
 )
 
 func registerRoutes(api huma.API, version string, authService *auth.Service) {
+	configureSessionAuth(api, authService)
 	health.RegisterRoutes(api, version)
 	auth.RegisterRoutes(api, authService)
 }

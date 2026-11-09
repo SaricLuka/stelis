@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/SaricLuka/stelis/internal/serror"
+	"github.com/SaricLuka/stelis/server/internal/httpaccess"
 	"github.com/SaricLuka/stelis/server/internal/httpinput"
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -14,6 +15,17 @@ type LoginOutput struct {
 }
 
 func RegisterRoutes(api huma.API, service *Service) {
+	huma.Post(api, "/auth/logout", func(ctx context.Context, _ *struct{}) (*struct{}, error) {
+		principal, ok := PrincipalFromContext(ctx)
+		if !ok {
+			return nil, huma.Error401Unauthorized("A valid session is required.")
+		}
+		if err := service.Logout(ctx, principal.SessionID); err != nil {
+			serror.Log(err)
+			return nil, huma.Error500InternalServerError("Unable to log out.")
+		}
+		return nil, nil
+	}, httpaccess.User)
 	huma.Post(api, "/auth/login", func(ctx context.Context, input *httpinput.Input[Credentials]) (*LoginOutput, error) {
 		token, err := service.Login(ctx, input.Body)
 		if errors.Is(err, ErrInvalidCredentials) {
@@ -26,7 +38,7 @@ func RegisterRoutes(api huma.API, service *Service) {
 		output := &LoginOutput{}
 		output.Body = token
 		return output, nil
-	})
+	}, httpaccess.Public)
 	huma.Post(api, "/auth/register", func(ctx context.Context, input *httpinput.Input[Credentials]) (*struct{}, error) {
 		err := service.Register(ctx, input.Body)
 		if errors.Is(err, ErrUsernameTaken) {
@@ -39,5 +51,5 @@ func RegisterRoutes(api huma.API, service *Service) {
 			return nil, huma.Error500InternalServerError("Unable to register.")
 		}
 		return nil, nil
-	})
+	}, httpaccess.Public)
 }

@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 
 var ErrInvalidCredentials = errors.New("invalid credentials")
 var ErrUsernameTaken = errors.New("username already taken")
+var ErrInvalidSession = errors.New("invalid or expired session")
 
 type Credentials struct {
 	Username string `json:"username" validate:"username" doc:"Unique username containing 3 to 32 ASCII letters, numbers, underscores, or hyphens."`
@@ -23,8 +25,16 @@ type Token struct {
 }
 
 type Service struct {
-	repository      *Repository
+	repository      authRepository
 	sessionLifetime time.Duration
+}
+
+type authRepository interface {
+	GetUserByUsername(context.Context, string) (User, error)
+	CreateUser(context.Context, string, string) error
+	CreateSession(context.Context, Session) error
+	GetSessionPrincipal(context.Context, []byte) (Principal, error)
+	DeleteSession(context.Context, int64) error
 }
 
 func NewService(repository *Repository, sessionLifetime time.Duration) *Service {
@@ -50,6 +60,25 @@ func (s *Service) Register(ctx context.Context, credentials Credentials) error {
 	}
 
 	return s.repository.CreateUser(ctx, credentials.Username, string(passwordHash))
+}
+
+func (s *Service) Logout(ctx context.Context, sessionID int64) error {
+	return s.repository.DeleteSession(ctx, sessionID)
+}
+
+func (s *Service) Authenticate(ctx context.Context, sessionToken string) (Principal, error) {
+	hash := sha256.Sum256([]byte(sessionToken))
+	principal, err := s.repository.GetSessionPrincipal(ctx, hash[:])
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Principal{}, ErrInvalidSession
+	}
+	if err != nil {
+		return Principal{}, err
+	}
+	if !principal.ExpiresAt.After(time.Now()) {
+		return Principal{}, ErrInvalidSession
+	}
+	return principal, nil
 }
 
 func (s *Service) validateCredentials(ctx context.Context, credentials Credentials) (User, error) {

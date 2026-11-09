@@ -1,7 +1,9 @@
 package auth
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -11,6 +13,69 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 )
+
+type logoutRepository struct {
+	authRepository
+	deleteSession func(context.Context, int64) error
+}
+
+func (r logoutRepository) DeleteSession(ctx context.Context, sessionID int64) error {
+	return r.deleteSession(ctx, sessionID)
+}
+
+func TestLogout(t *testing.T) {
+	for _, test := range []struct {
+		name          string
+		authenticated bool
+		repositoryErr error
+		wantStatus    int
+	}{
+		{name: "missing principal", wantStatus: http.StatusUnauthorized},
+		{name: "success", authenticated: true, wantStatus: http.StatusNoContent},
+		{name: "database failure", authenticated: true, repositoryErr: errors.New("database unavailable"), wantStatus: http.StatusInternalServerError},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			calls := 0
+			repository := logoutRepository{deleteSession: func(ctx context.Context, sessionID int64) error {
+				calls++
+				if sessionID != 42 {
+					t.Errorf("expected session 42, got %d", sessionID)
+				}
+				if principal, ok := PrincipalFromContext(ctx); !ok || principal.SessionID != sessionID {
+					t.Error("request context not passed to repository")
+				}
+				return test.repositoryErr
+			}}
+			mux := http.NewServeMux()
+			config := huma.DefaultConfig("Test", "1.0.0")
+			config.CreateHooks = nil
+			api := humago.New(mux, config)
+			RegisterRoutes(api, &Service{repository: repository})
+			request := httptest.NewRequest(http.MethodPost, "/auth/logout", nil)
+			if test.authenticated {
+				request = request.WithContext(WithPrincipal(request.Context(), Principal{SessionID: 42}))
+			}
+			response := httptest.NewRecorder()
+			mux.ServeHTTP(response, request)
+			if response.Code != test.wantStatus {
+				t.Fatalf("expected HTTP %d, got %d: %s", test.wantStatus, response.Code, response.Body.String())
+			}
+			if test.wantStatus == http.StatusNoContent && response.Body.Len() != 0 {
+				t.Error("expected empty response")
+			}
+			if strings.Contains(response.Body.String(), "database unavailable") {
+				t.Error("response exposes database details")
+			}
+			wantCalls := 0
+			if test.authenticated {
+				wantCalls = 1
+			}
+			if calls != wantCalls {
+				t.Errorf("expected %d repository calls, got %d", wantCalls, calls)
+			}
+		})
+	}
+}
 
 func TestAuthRejectsInvalidInput(t *testing.T) {
 	mux := http.NewServeMux()
