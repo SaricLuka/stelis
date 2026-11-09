@@ -81,15 +81,24 @@ opened lazily when queries run. The user lookup queries PostgreSQL by username.
 hash, and returns a `sessionToken` on success. Sessions expire after the configured
 `STELIS_AUTH_SESSION_LIFETIME` (default `24h`). The auth service sets `expires_at` before
 passing the session to the repository.
-The handler currently maps all login errors, including database failures, to HTTP 401.
+Invalid login credentials return HTTP 401; unexpected failures are logged and return
+a generic HTTP 500 response.
+`POST /auth/register` accepts the same credentials, hashes the password with bcrypt,
+and creates a user assigned to the `user` role. Success returns HTTP 204 without a
+session; call login separately. Invalid registration input returns HTTP 400, an
+existing username returns HTTP 409, and unexpected failures return HTTP 500.
+Registration requires a username of 3–32 characters excluding surrounding spaces
+and a password of 1–72 bytes. The setup script seeds `admin` and `user` roles by name.
+For an existing database, rerun setup or insert that role before using registration;
+Docker initialization scripts only run automatically for a new database volume.
 Create diagnostic errors with `serror.New("message")`, or wrap an existing error
 with `serror.New("operation", err)`. Passing an explicit nil cause returns nil.
-Login failures are logged once by the handler. `serror.New("operation", err)`
+Unexpected authentication failures are logged once by the handler. `serror.New("operation", err)`
 captures the original caller's file and line; further wrapping preserves that
 origin and adds operations to the cause chain for `errors.Is` and
 `errors.As`. The error's `Log()` method writes its operation, source location,
 and the full cause chain in the error message through the configured logger. The handler calls
-`serror.New("Login failed", err).Log()`; passwords and session tokens are
+`serror.Log(err)` to create and log diagnostic context in one call; passwords and session tokens are
 not added as context.
 Errors capture their creation time and default to the error log level. Set
 `err.Level` to change severity and `err.SessionID` to attach a diagnostic session

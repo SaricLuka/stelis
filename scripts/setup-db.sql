@@ -42,6 +42,11 @@ CREATE OR REPLACE TRIGGER set_updated_at
     BEFORE UPDATE ON public.role
     FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
+INSERT INTO public.role (name, description)
+VALUES ('admin', 'Application administrator'),
+       ('user', 'Standard application user')
+ON CONFLICT (name) DO NOTHING;
+
 CREATE TABLE IF NOT EXISTS public.users (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     username text NOT NULL UNIQUE CHECK (char_length(btrim(username)) BETWEEN 3 AND 32),

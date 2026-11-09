@@ -2,10 +2,12 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/SaricLuka/stelis/internal/serror"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -54,6 +56,30 @@ func (r *Repository) GetUserByUsername(ctx context.Context, username string) (Us
 		return User{}, serror.New("get user by username", err)
 	}
 	return user, nil
+}
+
+func (r *Repository) CreateUser(ctx context.Context, username, passwordHash string) error {
+	const query = `
+		INSERT INTO public.users (username,
+		                          password_hash,
+		                          role_id)
+		VALUES (@username,
+		        @password_hash,
+		        (SELECT id FROM public.role WHERE name = @role_name))
+	`
+	_, err := r.db.Exec(ctx, query, pgx.StrictNamedArgs{
+		"username":      username,
+		"password_hash": passwordHash,
+		"role_name":     "user",
+	})
+	var databaseError *pgconn.PgError
+	if errors.As(err, &databaseError) && databaseError.Code == "23505" && databaseError.ConstraintName == "users_username_key" {
+		return ErrUsernameTaken
+	}
+	if err != nil {
+		return serror.New("create user", err)
+	}
+	return nil
 }
 
 func (r *Repository) CreateSession(ctx context.Context, session Session) error {
