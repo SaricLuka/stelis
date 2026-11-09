@@ -4,7 +4,8 @@
 
 - [x] Add registration with bcrypt password hashing and the default user role.
 - [x] Validate request parameters for login and future endpoints.
-- [ ] Authenticate requests using sessions, reject expired tokens, and add logout.
+- [x] Authenticate requests using sessions, reject expired tokens, and add logout.
+- [x] Add reusable public, user, and admin route access policies.
 - [ ] Manage API connections.
 - [ ] Add AI API endpoints.
 - [ ] Add admin endpoints.

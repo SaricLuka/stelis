@@ -29,19 +29,23 @@ server/
   repositories.go     Repository dependency wiring
   services.go         Service dependency wiring
   internal/
-    auth/             Registration, login, and PostgreSQL persistence
+    auth/             Registration, login, logout, and PostgreSQL persistence
       handler.go      HTTP routes, request/response types, and Huma validation
-      service.go      Registration, password verification, and session creation
-      repository.go   User creation, lookup, and session persistence
+      service.go      Registration, password verification, and session lifecycle
+      context.go      Authenticated session identity shared through request context
+      repository.go   User creation, lookup, and session persistence/deletion
       token.go        Random session tokens and SHA-256 hashing
     config/           Environment settings, defaults, and validation
     health/           Health and backend version endpoint
+    httpaccess/       Reusable public, user, and admin route access options
+      access.go       Huma operation options and role policy checks
     httpinput/        Generic Huma request body validation
       input.go        Input[T] wrapper and shared field-error conversion
     httpserver/       HTTP server setup, routing, and middleware
       server.go       HTTP listener and OpenAPI setup
       routes.go       Feature route registration
       logging.go      ECS HTTP request method, path, status, and duration logging
+      session.go      Bearer session authentication middleware and OpenAPI security
       trim.go         Trim surrounding whitespace from query and JSON string values
 tui/
   VERSION             Frontend version embedded at build time
@@ -135,6 +139,31 @@ hash, and returns a `sessionToken` on success. Sessions expire after the configu
 passing the session to the repository.
 Invalid login input returns HTTP 422; incorrect credentials return HTTP 401.
 Unexpected failures are logged and return a generic HTTP 500 response.
+API routes require `Authorization: Bearer <sessionToken>` by default. Login,
+registration, and health explicitly opt out with an empty OpenAPI operation
+`Security` list. Documentation and OpenAPI schema endpoints remain public.
+The session middleware hashes the token and queries sessions joined with users
+and roles, then rejects unknown, revoked, or expired sessions with HTTP 401 and a
+`WWW-Authenticate: Bearer` header. Database failures return a generic HTTP 500.
+`auth.PrincipalFromContext` exposes the session ID, user ID, current role, and
+expiry to handlers. Roles stay on users and are loaded on every authenticated
+request, so role changes take effect immediately.
+Pass `httpaccess.Public`, `httpaccess.User`, or `httpaccess.Admin` as the final
+argument to `huma.Get`, `huma.Post`, or other Huma route registration helpers.
+`Public` skips authentication; `User` allows user and admin roles; `Admin` allows
+only admins. Authenticated requests with an insufficient role return HTTP 403.
+Routes without an access option still require a valid session but have no role
+restriction. For example:
+
+```go
+huma.Get(api, "/health", healthHandler, httpaccess.Public)
+huma.Get(api, "/profile", profileHandler, httpaccess.User)
+huma.Get(api, "/admin/users", listUsersHandler, httpaccess.Admin)
+```
+
+`POST /auth/logout` deletes the authenticated session by ID and returns HTTP 204
+without a body. Other login sessions remain active. Reusing the deleted session
+returns HTTP 401.
 `POST /auth/register` accepts the same credentials, hashes the password with bcrypt,
 and creates a user assigned to the `user` role. Success returns HTTP 204 without a
 session; call login separately. Invalid registration input returns HTTP 422 with
@@ -187,8 +216,8 @@ The initial schema contains:
   and an expiry after creation. Store only the hash; return the original random
   token to the client. Authentication must reject expired sessions, and logout
   deletes the session row. Deleting a user deletes their sessions. Indexes support
-  per-user revocation and expired-session cleanup. Session handling is not yet
-  implemented beyond session creation during login.
+  per-user revocation and expired-session cleanup. Login creates sessions and
+  logout deletes them; protected routes validate sessions through shared middleware.
 - `api_provider`: catalog of available API providers and their default base URLs.
   The catalog starts empty; add providers as integrations are implemented.
 - `api`: user-owned connections with a required `user_id` and optional
