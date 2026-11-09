@@ -13,6 +13,18 @@
 - Keep Huma response `Body` definitions nested in their output structs; initialize the output and then assign its body fields.
 - Update the project structure in `README.md` when adding or reorganizing packages.
 
+# Input validation
+
+- Keep reusable input rules in root `internal/validations` so the backend and Go TUI share them; do not import Huma or UI packages there.
+- Use `go-playground/validator` tags on input fields. Put each reusable rule and its messages in a responsibility-specific file such as `username.go` or `password.go`.
+- Register custom string rules with `registerField` in the rule file's `init` function. Register supporting checks with `register`, and use `checkRules` for lists of checks and messages. Complete registration before validation starts; do not mutate the shared validator at request time.
+- Keep `internal/validations/validator.go` generic. Do not add rule-specific registration calls, switch cases, or messages there.
+- Return precise messages for independent failures, including separate username length and character checks. Keep the bcrypt password limit in bytes, not Unicode character count.
+- Use `*httpinput.Input[BodyType]` for Huma handlers with validated struct bodies; Huma calls its shared resolver automatically. Do not duplicate resolver/error-conversion code in feature handlers.
+- Keep Huma error conversion in `server/internal/httpinput` and input normalization in `server/internal/httpserver`. Do not put HTTP concerns in shared validation rules or application services.
+- The HTTP middleware trims surrounding Unicode whitespace from query values and JSON strings, including passwords, before validation. Match that normalization in TUI input flows before calling shared rules.
+- Keep `doc` descriptions accurate: Huma does not derive OpenAPI constraints from go-playground tags. Test rule behavior alongside each validation package and HTTP error behavior at the adapter/handler boundary.
+
 # Change workflow
 
 - After each change request, review the touched code and nearby call sites for unnecessary complexity, duplication, and unused code before final validation.
