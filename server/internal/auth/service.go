@@ -15,7 +15,7 @@ var ErrUsernameTaken = errors.New("username already taken")
 
 type Credentials struct {
 	Username string `json:"username" validate:"username" doc:"Unique username containing 3 to 32 ASCII letters, numbers, underscores, or hyphens."`
-	Password string `json:"password" validate:"password" doc:"Required password containing a lowercase letter (a-z), uppercase letter (A-Z), digit (0-9), and special character (punctuation or symbol). At most 72 bytes; spaces do not count as special characters."`
+	Password string `json:"password" validate:"password" doc:"Required password containing a lowercase letter (a-z), uppercase letter (A-Z), digit (0-9), and special character (punctuation or symbol). At most 72 bytes; surrounding spaces are trimmed and spaces do not count as special characters."`
 }
 
 type Token struct {

@@ -29,7 +29,7 @@ func Run(ctx context.Context, settings config.ServerConfig, version string, auth
 	if err != nil {
 		return err
 	}
-	srv := &http.Server{Handler: logRequests(mux)}
+	srv := &http.Server{Handler: logRequests(trimParams(mux))}
 	stopped := make(chan struct{})
 	shutdownDone := make(chan struct{})
 	go func() {

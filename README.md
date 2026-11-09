@@ -42,6 +42,7 @@ server/
       server.go       HTTP listener and OpenAPI setup
       routes.go       Feature route registration
       logging.go      ECS HTTP request method, path, status, and duration logging
+      trim.go         Trim surrounding whitespace from query and JSON string values
 tui/
   VERSION             Frontend version embedded at build time
   version.go          Public frontend Version() accessor
@@ -110,6 +111,13 @@ the tag and its message-producing function with `registerField` in that file's
 messages can be listed in a `[]rule` and run with `checkRules`. Keep `validator.go`
 generic: new rules must not require rule-specific cases there. Add tests beside
 the rules, then apply the tag to request fields and update their `doc` descriptions.
+
+HTTP middleware trims surrounding Unicode whitespace from query values and every
+JSON string value, including nested values and passwords, before Huma validates
+them. Internal whitespace is preserved. Object keys, URL paths, headers, and
+non-JSON bodies are unchanged. JSON bodies are limited to 1 MiB before trimming,
+matching Huma's default, and numbers retain their precision. The TUI should trim
+input before calling the shared rules to match the HTTP behavior.
 
 ## PostgreSQL setup
 
