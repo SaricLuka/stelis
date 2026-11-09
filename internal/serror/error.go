@@ -26,12 +26,38 @@ type Error struct {
 	uuid      string
 }
 
-// New creates an error with a message, optionally wrapping an existing cause.
-// New(message, nil) returns nil. Multiple causes are combined with errors.Join.
+// New accepts a string message or an error, optionally with additional causes.
+// New(nil) and New(message, nil) return nil. Multiple causes use errors.Join.
 // The first error captures the caller's source location and timestamp; later
 // wrappers preserve those diagnostics. Do not include credentials in messages.
-func New(message string, causes ...error) *Error {
+func New(value any, causes ...error) *Error {
+	return newError(value, causes)
+}
+
+// Log adds diagnostic context to err and logs it. A nil error produces no entry.
+// Existing diagnostic errors retain their original context.
+func Log(err error) {
+	newError(err, nil).Log()
+}
+
+func newError(value any, causes []error) *Error {
+	var message string
 	var err error
+	switch value := value.(type) {
+	case string:
+		message = value
+	case error:
+		if original, ok := value.(*Error); ok && len(causes) == 0 {
+			return original
+		}
+		causes = append([]error{value}, causes...)
+	case nil:
+		if len(causes) == 0 {
+			return nil
+		}
+	default:
+		panic("serror.New requires a string or an error")
+	}
 	if len(causes) > 0 {
 		err = causes[0]
 		if len(causes) > 1 {
@@ -48,14 +74,16 @@ func New(message string, causes ...error) *Error {
 		wrapped.err = err
 		return &wrapped
 	}
-	pc, file, line, _ := runtime.Caller(1)
+	var pcs [1]uintptr
+	runtime.Callers(3, pcs[:])
+	frame, _ := runtime.CallersFrames(pcs[:]).Next()
 	return &Error{
 		Operation: message,
-		File:      file,
-		Line:      line,
+		File:      frame.File,
+		Line:      frame.Line,
 		Time:      time.Now(),
 		Level:     slog.LevelError,
-		pc:        pc,
+		pc:        pcs[0],
 		err:       err,
 	}
 }
@@ -63,6 +91,9 @@ func New(message string, causes ...error) *Error {
 func (e *Error) Error() string {
 	if e.err == nil {
 		return e.Operation
+	}
+	if e.Operation == "" {
+		return e.err.Error()
 	}
 	return e.Operation + ": " + e.err.Error()
 }
@@ -91,7 +122,11 @@ func (e *Error) Log() {
 	if e.uuid == "" {
 		e.uuid = uuid.Must(uuid.NewV7()).String()
 	}
-	record := slog.NewRecord(e.Time, e.Level, e.Operation, e.pc)
+	message := e.Operation
+	if message == "" {
+		message = e.Error()
+	}
+	record := slog.NewRecord(e.Time, e.Level, message, e.pc)
 	record.AddAttrs(slog.Any("error", e))
 	if e.SessionID != "" {
 		record.AddAttrs(slog.Group("session", slog.String("id", e.SessionID)))
