@@ -20,5 +20,5 @@ func RegisterRoutes(api huma.API, version string) {
 		output.Body.Version = version
 
 		return output, nil
-	}, httpaccess.Public)
+	}, huma.OperationTags("Health"), httpaccess.Public)
 }

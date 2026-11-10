@@ -299,6 +299,22 @@ Rerunning setup preserves existing rows and resets the role password to the
 configured value. All columns and constraints are defined in `CREATE TABLE`;
 changes to existing table definitions require migrations.
 
+## API documentation
+
+API documentation at `/docs` groups endpoints using explicit OpenAPI tags:
+`Auth`, `API Connections`, `API Providers`, and `Health`. Go package names do not
+automatically define documentation groups.
+
+Tag every new endpoint at registration with `huma.OperationTags("Feature Name")`,
+before the final `httpaccess` option. Reuse existing feature tags where applicable;
+introduce a clear feature tag when adding a new responsibility. For example:
+
+```go
+huma.Get(api, "/health", healthHandler, huma.OperationTags("Health"), httpaccess.Public)
+```
+
+Restart/rebuild the backend and refresh `/docs` after changing route tags.
+
 ## AI API connection settings
 
 The `apiconnection` package uses the existing `api` and `api_provider` tables.

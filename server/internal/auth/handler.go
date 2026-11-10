@@ -26,7 +26,7 @@ func RegisterRoutes(api huma.API, service *Service) {
 			return nil, huma.Error500InternalServerError("Unable to log out.")
 		}
 		return nil, nil
-	}, httpaccess.User)
+	}, huma.OperationTags("Auth"), httpaccess.User)
 	huma.Post(api, "/auth/login", func(ctx context.Context, input *httpinput.Input[contracts.Credentials]) (*LoginOutput, error) {
 		token, err := service.Login(ctx, input.Body)
 		if errors.Is(err, ErrInvalidCredentials) {
@@ -39,7 +39,7 @@ func RegisterRoutes(api huma.API, service *Service) {
 		output := &LoginOutput{}
 		output.Body.Token = token
 		return output, nil
-	}, httpaccess.Public)
+	}, huma.OperationTags("Auth"), httpaccess.Public)
 	huma.Post(api, "/auth/register", func(ctx context.Context, input *httpinput.Input[contracts.Credentials]) (*struct{}, error) {
 		err := service.Register(ctx, input.Body)
 		if errors.Is(err, ErrUsernameTaken) {
@@ -52,5 +52,5 @@ func RegisterRoutes(api huma.API, service *Service) {
 			return nil, huma.Error500InternalServerError("Unable to register.")
 		}
 		return nil, nil
-	}, httpaccess.Public)
+	}, huma.OperationTags("Auth"), httpaccess.Public)
 }

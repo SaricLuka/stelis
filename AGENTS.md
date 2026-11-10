@@ -6,6 +6,7 @@
 - Put backend implementation code in responsibility-specific packages under `server/internal/`; do not add Go files directly to `server/internal/`.
 - Keep HTTP server setup, route wiring, and middleware in `server/internal/httpserver`, configuration in `server/internal/config`, and terminal UI code in `tui/internal/` when implemented.
 - Organize HTTP handlers, services, and repositories by feature under `server/internal/`; add each layer only when needed. Keep health and version handlers in `server/internal/health`.
+- Give every endpoint an explicit feature tag with `huma.OperationTags` at route registration, before the final `httpaccess` option. Reuse `Auth`, `API Connections`, `API Providers`, and `Health` for existing features; add clear feature tags for new ones. Go package names do not automatically group API documentation.
 - Add feature packages such as `chat`, `provider`, and `storage` when implementing those responsibilities; do not scaffold empty packages.
 - Keep transport and UI concerns out of application logic, and keep package dependencies acyclic.
 - Split growing packages along clear responsibilities rather than creating catch-all `utils`, `helpers`, or `common` packages.

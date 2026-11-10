@@ -66,7 +66,7 @@ func RegisterRoutes(api huma.API, service *Service) {
 		output := &ProvidersOutput{}
 		output.Body = providers
 		return output, nil
-	}, httpaccess.User)
+	}, huma.OperationTags("API Providers"), httpaccess.User)
 	huma.Get(api, "/api-connections", func(ctx context.Context, _ *struct{}) (*ConnectionsOutput, error) {
 		userID, err := currentUser(ctx)
 		if err != nil {
@@ -79,7 +79,7 @@ func RegisterRoutes(api huma.API, service *Service) {
 		output := &ConnectionsOutput{}
 		output.Body = connections
 		return output, nil
-	}, httpaccess.User)
+	}, huma.OperationTags("API Connections"), httpaccess.User)
 	huma.Get(api, "/api-connections/{id}", func(ctx context.Context, input *ConnectionInput) (*ConnectionsOutput, error) {
 		userID, err := currentUser(ctx)
 		if err != nil {
@@ -92,7 +92,7 @@ func RegisterRoutes(api huma.API, service *Service) {
 		output := &ConnectionsOutput{}
 		output.Body = contracts.Connections{connection}
 		return output, nil
-	}, httpaccess.User)
+	}, huma.OperationTags("API Connections"), httpaccess.User)
 	huma.Post(api, "/api-connections", func(ctx context.Context, input *httpinput.Input[contracts.ConnectionSettings]) (*ConnectionsOutput, error) {
 		userID, err := currentUser(ctx)
 		if err != nil {
@@ -107,7 +107,7 @@ func RegisterRoutes(api huma.API, service *Service) {
 		return output, nil
 	}, func(operation *huma.Operation) {
 		operation.DefaultStatus = http.StatusCreated
-	}, httpaccess.User)
+	}, huma.OperationTags("API Connections"), httpaccess.User)
 	huma.Put(api, "/api-connections/{id}", func(ctx context.Context, input *UpdateInput) (*ConnectionsOutput, error) {
 		userID, err := currentUser(ctx)
 		if err != nil {
@@ -120,7 +120,7 @@ func RegisterRoutes(api huma.API, service *Service) {
 		output := &ConnectionsOutput{}
 		output.Body = contracts.Connections{connection}
 		return output, nil
-	}, httpaccess.User)
+	}, huma.OperationTags("API Connections"), httpaccess.User)
 	huma.Delete(api, "/api-connections/{id}", func(ctx context.Context, input *ConnectionInput) (*struct{}, error) {
 		userID, err := currentUser(ctx)
 		if err != nil {
@@ -130,5 +130,5 @@ func RegisterRoutes(api huma.API, service *Service) {
 			return nil, responseError(err)
 		}
 		return nil, nil
-	}, httpaccess.User)
+	}, huma.OperationTags("API Connections"), httpaccess.User)
 }
