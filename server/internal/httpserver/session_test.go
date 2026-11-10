@@ -98,7 +98,7 @@ func TestPublicRoutesAndLogoutProtection(t *testing.T) {
 	config.CreateHooks = nil
 	api := humago.New(mux, config)
 	// A nil service proves these requests never access session authentication.
-	registerRoutes(api, "test", nil)
+	registerRoutes(api, "test", nil, nil)
 	for _, test := range []struct {
 		method, path, body string
 		status             int
@@ -107,6 +107,12 @@ func TestPublicRoutesAndLogoutProtection(t *testing.T) {
 		{"POST", "/auth/login", `{}`, 422},
 		{"POST", "/auth/register", `{}`, 422},
 		{"POST", "/auth/logout", "", 401},
+		{"GET", "/api-providers", "", 401},
+		{"GET", "/api-connections", "", 401},
+		{"POST", "/api-connections", `{}`, 401},
+		{"GET", "/api-connections/1", "", 401},
+		{"PUT", "/api-connections/1", `{}`, 401},
+		{"DELETE", "/api-connections/1", "", 401},
 	} {
 		t.Run(test.path, func(t *testing.T) {
 			request := httptest.NewRequest(test.method, test.path, strings.NewReader(test.body))

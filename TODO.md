@@ -6,11 +6,13 @@
 - [x] Validate request parameters for login and future endpoints.
 - [x] Authenticate requests using sessions, reject expired tokens, and add logout.
 - [x] Add reusable public, user, and admin route access policies.
-- [ ] Manage API connections.
+- [x] Manage API connection settings with CRUD and provider choices.
 - [ ] Add AI API endpoints.
-- [ ] Add admin endpoints.
+- [ ] Add admin endpoints, including an admin-only endpoint to add API providers.
 
-- [ ] Encrypt API keys, mask them in the UI, and exclude them from logs/responses.
+- [x] Encrypt API keys with a verified account password and exclude them from logs/responses.
+- [ ] Mask API keys in the UI.
+- [ ] Add credential unlocking for AI requests and re-encryption for password changes.
 - [ ] Add AI timeouts, cancellation, rate limits, and message-size limits.
 - [ ] Create, reopen, and delete chats with ownership checks.
 - [ ] Show messages, replies, loading states, and errors.

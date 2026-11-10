@@ -24,6 +24,7 @@ type Service struct {
 
 type authRepository interface {
 	GetUserByUsername(context.Context, string) (models.User, error)
+	GetPasswordHash(context.Context, int64) (string, error)
 	CreateUser(context.Context, string, string) error
 	CreateSession(context.Context, models.Session) error
 	GetSessionPrincipal(context.Context, []byte) (models.Principal, error)
@@ -104,4 +105,23 @@ func (s *Service) createSession(ctx context.Context, userID int64) (sessionToken
 		return "", err
 	}
 	return sessionToken, nil
+}
+
+// VerifyPassword confirms the authenticated user's password before encrypting a key.
+func (s *Service) VerifyPassword(ctx context.Context, userID int64, password string) error {
+	hash, err := s.repository.GetPasswordHash(ctx, userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrInvalidCredentials
+	}
+	if err != nil {
+		return err
+	}
+	err = bcrypt.CompareHashAndPassword([]byte(hash), []byte(password))
+	if errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) || errors.Is(err, bcrypt.ErrPasswordTooLong) {
+		return ErrInvalidCredentials
+	}
+	if err != nil {
+		return serror.New("verify account password", err)
+	}
+	return nil
 }

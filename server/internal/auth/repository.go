@@ -98,6 +98,12 @@ func (r *Repository) DeleteSession(ctx context.Context, sessionID int64) error {
 	return nil
 }
 
+// GetPasswordHash retrieves only the verifier needed for a sensitive operation.
+func (r *Repository) GetPasswordHash(ctx context.Context, userID int64) (string, error) {
+	const query = `SELECT password_hash FROM public.users WHERE id = @user_id`
+	return scanPasswordHash(r.db.QueryRow(ctx, query, pgx.StrictNamedArgs{"user_id": userID}))
+}
+
 func scanUser(row pgx.Row) (models.User, error) {
 	var user models.User
 	err := row.Scan(
@@ -123,4 +129,12 @@ func scanPrincipal(row pgx.Row) (models.Principal, error) {
 		return models.Principal{}, serror.New("get session principal", err)
 	}
 	return principal, nil
+}
+
+func scanPasswordHash(row pgx.Row) (string, error) {
+	var hash string
+	if err := row.Scan(&hash); err != nil {
+		return "", serror.New("get account password hash", err)
+	}
+	return hash, nil
 }

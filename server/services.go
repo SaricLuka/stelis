@@ -1,16 +1,20 @@
 package server
 
 import (
+	"github.com/SaricLuka/stelis/server/internal/apiconnection"
 	"github.com/SaricLuka/stelis/server/internal/auth"
 	"github.com/SaricLuka/stelis/server/internal/config"
 )
 
 type services struct {
-	auth *auth.Service
+	auth        *auth.Service
+	connections *apiconnection.Service
 }
 
 func newServices(repos repositories, settings config.Config) services {
+	authService := auth.NewService(repos.auth, settings.Auth.SessionLifetime)
 	return services{
-		auth: auth.NewService(repos.auth, settings.Auth.SessionLifetime),
+		auth:        authService,
+		connections: apiconnection.NewService(repos.connections, authService),
 	}
 }

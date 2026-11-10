@@ -11,6 +11,7 @@ import (
 
 	"github.com/SaricLuka/stelis/internal/models"
 	"github.com/jackc/pgx/v5"
+	"golang.org/x/crypto/bcrypt"
 )
 
 type sessionRepository struct {
@@ -57,6 +58,46 @@ func TestAuthenticate(t *testing.T) {
 			}
 			if err != nil && got != (models.Principal{}) {
 				t.Error("failed authentication returned an identity")
+			}
+		})
+	}
+}
+
+type passwordRepository struct {
+	authRepository
+	hash   string
+	err    error
+	userID int64
+}
+
+func (r *passwordRepository) GetPasswordHash(_ context.Context, userID int64) (string, error) {
+	r.userID = userID
+	return r.hash, r.err
+}
+
+func TestVerifyPassword(t *testing.T) {
+	hash, err := bcrypt.GenerateFromPassword([]byte("Secret1!"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	databaseErr := errors.New("database unavailable")
+	for _, test := range []struct {
+		name, password, hash   string
+		repositoryErr, wantErr error
+	}{
+		{name: "correct", password: "Secret1!", hash: string(hash)},
+		{name: "wrong", password: "Wrong1!", hash: string(hash), wantErr: ErrInvalidCredentials},
+		{name: "unknown user", repositoryErr: pgx.ErrNoRows, wantErr: ErrInvalidCredentials},
+		{name: "database failure", repositoryErr: databaseErr, wantErr: databaseErr},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			repository := &passwordRepository{hash: test.hash, err: test.repositoryErr}
+			service := &Service{repository: repository}
+			if err := service.VerifyPassword(context.Background(), 42, test.password); !errors.Is(err, test.wantErr) {
+				t.Fatalf("got %v, want %v", err, test.wantErr)
+			}
+			if repository.userID != 42 {
+				t.Fatal("verified a different user's password")
 			}
 		})
 	}

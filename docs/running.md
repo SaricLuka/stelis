@@ -155,6 +155,22 @@ docker compose exec postgres sh -c 'psql -X -U "$POSTGRES_USER" -d postgres -v O
 
 Existing table changes require migrations.
 
+### Require catalog providers
+
+For a database created before connection URLs were removed, apply the migration
+from the project root. New databases already use the updated setup schema.
+
+```sh
+docker compose exec -T postgres sh -c 'psql -X -U "$POSTGRES_USER" -d "$STELIS_DATABASE_NAME" -v ON_ERROR_STOP=1' < scripts/migrations/001_require_api_provider.sql
+```
+
+The migration preserves connections, credentials, IDs, and timestamps, but refuses
+to run while a connection has no provider or still has a URL override. Map those
+connections to catalog entries, move custom URLs into provider entries if needed,
+and clear the old connection `base_url` values before rerunning it. It is safe to
+rerun after success. Rebuild/restart the backend after updating the code.
+
+
 If your database was initialized with the old `"user"` table name, run this once
 against the application database before starting the updated backend:
 
@@ -168,3 +184,18 @@ SQL
 ```
 
 The rename preserves existing rows, triggers, and foreign key references.
+
+## Test API connection persistence
+
+The normal Go suite uses isolated test doubles. To also exercise real PostgreSQL
+persistence, initialize the development database, apply the provider migration
+if needed, and run:
+
+```sh
+STELIS_TEST_DATABASE=1 go test ./server/internal/apiconnection -run TestPostgresConnectionLifecycle -count=1
+```
+
+The test reads the usual database settings from `.env`, creates a unique test
+user, verifies encrypted-key creation/replacement/removal and ownership checks,
+and deletes its temporary rows. Configure the host and port for the environment
+running the test; from the host, use the published PostgreSQL port.

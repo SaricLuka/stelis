@@ -12,10 +12,12 @@ application defaults live in Go, and no YAML configuration is needed.
 ```text
 go.mod                Single module shared by the backend and TUI
 internal/
-  models/             Shared application entities for backend and Go TUI
+  models/             Shared application entities, independent of backend and UI
     auth.go           User, session, and authenticated principal models
-  contracts/          Shared JSON request and response payloads
-    auth.go           Login/registration credentials and token response
+    apiconnection.go  Connection and provider models
+  contracts/          Shared JSON request and response data for backend and Go TUI
+    auth.go           Login/registration credentials and login token response
+    apiconnection.go  Connection settings and connection/provider response arrays
     health.go         Backend health/version response
   envfile/            Optional .env loading that preserves environment overrides
   logging/            ECS JSON and text logger configuration
@@ -24,6 +26,8 @@ internal/
     validator.go      Generic validator setup, registration, and field/message errors
     username.go       Username rule and messages
     password.go       Password character rules and bcrypt byte limit
+    connection.go     Connection name validation
+    apitoken.go       API key byte limit and character validation
 cmd/
   server/main.go      Backend entry point and process lifecycle
 server/
@@ -34,6 +38,11 @@ server/
   repositories.go     Repository dependency wiring
   services.go         Service dependency wiring
   internal/
+    apiconnection/    User-owned AI API connection settings and provider catalog
+      handler.go      Authenticated CRUD and provider catalog HTTP endpoints
+      service.go      Connection management and password-verified key encryption
+      token.go        Password-based compact JWE encryption
+      repository.go   PostgreSQL queries scoped to the authenticated owner
     auth/             Registration, login, logout, and PostgreSQL persistence
       handler.go      HTTP routes, Huma wrappers, and request validation
       service.go      Registration, password verification, and session lifecycle
@@ -57,6 +66,7 @@ tui/
   version.go          Public frontend Version() accessor
   tui.go              Public TUI startup API (currently a placeholder)
 scripts/              Build, development, and PostgreSQL setup scripts
+  migrations/         Explicit migrations for existing database schemas
 docs/                 Project documentation
 ```
 
@@ -85,22 +95,29 @@ helpers with the feature that uses them.
 
 ## Shared models and API contracts
 
-Keep application entities in root `internal/models` and JSON request/response
-payloads in root `internal/contracts`, organized by responsibility. Backend
-features and the Go frontend/TUI import these definitions directly instead of
-creating duplicate types or aliases. Both packages stay independent of Huma,
-backend implementation packages, and UI code.
+`internal/models` owns application entities shared across features and the Go TUI:
+`User`, `Session`, `Principal`, `Connection`, and `Provider`. Database IDs and
+timestamps remain on these models. Password hashes, session token hashes, and
+encrypted API tokens use `json:"-"` to exclude them from JSON and must also stay
+out of logs.
 
-Auth uses shared `User`, `Session`, and `Principal` models, and shared
-`Credentials` and `Token` payloads; health uses `contracts.Health`. Models retain
-complete database fields, including IDs and timestamps. Password and session
-token hashes use `json:"-"` and stay out of responses and logs.
+`internal/contracts` owns JSON payload types: `Credentials`, `Token`,
+`ConnectionSettings`, `Connections`, `Providers`, and `Health`. Both the backend
+and frontend import these definitions directly, without aliases in feature
+packages. For example, a Go frontend can decode `/api-connections` into
+`contracts.Connections` and submit `contracts.ConnectionSettings` when creating
+or updating a connection. Before validating TUI input, trim it to match the HTTP
+normalization and pass the shared request to `validations.Struct`.
 
-Huma input/output wrappers, path binding, validation resolution, and HTTP errors
-remain in backend adapters. The frontend decodes only the contents of `Body`,
-using the shared contract. Before validating TUI input with `validations.Struct`,
-trim it to match HTTP normalization. A separately built web frontend can use the
-generated OpenAPI schema. See [AGENTS.md](AGENTS.md) for development rules.
+Huma's `Body` wrappers, path parameter binding, validation resolver, and HTTP
+error conversion remain in backend adapters. Frontends consume the JSON body,
+so they do not need to import Huma or `server/internal` packages. Keep the shared
+packages independent of Huma, backend implementation, and UI code. Both shared
+packages are available to Go code within this module; a separately built web
+frontend can use the generated OpenAPI schema as its contract.
+
+Follow these conventions for future features, keeping shared types organized by
+responsibility. See [AGENTS.md](AGENTS.md) for the development rules.
 
 ## Request validation
 
@@ -243,24 +260,36 @@ The initial schema contains:
   per-user revocation and expired-session cleanup. Login creates sessions and
   logout deletes them; protected routes validate sessions through shared middleware.
 - `api_provider`: catalog of available API providers and their default base URLs.
-  The catalog starts empty; add providers as integrations are implemented.
-- `api`: user-owned connections with a required `user_id` and optional
-  `api_provider_id`. Custom connections use a null provider and require their own
-  `base_url`; catalog connections can optionally override the provider URL.
-  Optional credentials use `token_encrypted`: a nonblank encoded encryption
+  Setup seeds OpenAI, Anthropic, and Google Gemini as connection presets.
+  These presets do not implement runtime AI requests.
+- `api`: user-owned connections with a required `user_id` and required
+  `api_provider_id` referencing the catalog. Connection URLs come only from the
+  provider. Optional credentials use `token_encrypted`: a complete compact JWE
   string, or null for connections that need no token.
 
-Token encryption is not implemented yet. The application should derive an
-encryption key from the user's password using a password KDF, with a random salt,
-and use authenticated encryption with a fresh nonce. Do not use the stored
-`password_hash` as the encryption key. Use a complete format such as password-based
-JWE that includes algorithm identifiers, KDF settings, salt, nonce, and
-authentication tag in the stored string. No separate version column is needed.
-The application must validate the format and allow only supported algorithms
-and KDF settings. Password changes will require re-encrypting tokens; resetting a
-forgotten password cannot recover them without a separate recovery mechanism.
-The credential column is part of the initial table definition; existing
-API tables require a migration to change their schema.
+API keys are encrypted using the verified account password, never the stored
+`password_hash`. The [go-jose](https://pkg.go.dev/github.com/go-jose/go-jose/v4)
+library produces compact JWE with `PBES2-HS512+A256KW` key management and `A256GCM`
+authenticated encryption. Each encryption uses a fresh random 128-bit salt,
+content key, and nonce; PBKDF2-HMAC-SHA512 uses 210,000 iterations. The JWE string
+includes algorithms, KDF settings, salt, nonce, and authentication tag.
+No extra version column is needed. The password is checked against the
+current user's bcrypt hash before encryption, then only ciphertext reaches the
+connection repository. Query tracing excludes arguments and raw errors, which
+can otherwise expose credential values or rejected row contents.
+
+Credential unlocking for AI requests and password changes are not implemented.
+Future decryption must allow only this algorithm/KDF profile and validate its
+settings before deriving a key. Password changes will require re-encrypting
+stored keys; forgotten-password resets cannot recover them without a separate
+recovery mechanism. See the remaining tasks in [TODO.md](TODO.md).
+
+Existing databases must apply
+[`001_require_api_provider.sql`](scripts/migrations/001_require_api_provider.sql)
+to require a provider and remove connection URL overrides. The migration refuses
+to discard custom URLs: assign affected connections to catalog providers and
+move any necessary URL into a provider before clearing each old `base_url`.
+See [Running Stelis](docs/running.md#require-catalog-providers) for commands.
 
 Every table includes `created_at` and `updated_at` timestamps with time zone,
 defaulting to `now()`. A database trigger refreshes `updated_at` on every row
@@ -269,3 +298,57 @@ update, including updates within the same transaction.
 Rerunning setup preserves existing rows and resets the role password to the
 configured value. All columns and constraints are defined in `CREATE TABLE`;
 changes to existing table definitions require migrations.
+
+## AI API connection settings
+
+The `apiconnection` package uses the existing `api` and `api_provider` tables.
+All endpoints require a user or admin session. Connections always belong to the
+current user, including for admins. Another user's connection returns HTTP 404.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api-providers` | List provider choices with their default URLs |
+| GET | `/api-connections` | List your connections |
+| POST | `/api-connections` | Create a connection (HTTP 201) |
+| GET | `/api-connections/{id}` | Read your connection |
+| PUT | `/api-connections/{id}` | Replace connection settings |
+| DELETE | `/api-connections/{id}` | Delete your connection (HTTP 204) |
+
+Create a connection by selecting a provider from `GET /api-providers`:
+
+```json
+{"name":"My OpenAI","providerId":1,"token":"your-provider-api-key","password":"your-account-password"}
+```
+
+`providerId` must identify an existing catalog entry. Connection input does not
+accept `baseUrl`; the chosen provider owns the URL. API keys are optional for
+providers that need no authentication. Supplying a nonempty key requires your
+account password, used to verify the account and encrypt the key. Use HTTPS when
+sending credentials outside local development.
+
+On update, omit `token` or send null to preserve the key for the same provider;
+send an empty string to remove it, or a new key and password to replace it.
+Changing providers clears the previous key unless a new key is supplied.
+`hasToken` in responses reports whether a key is stored without exposing it.
+Keys contain at most 4096 bytes and no null characters. Surrounding whitespace
+is trimmed from keys and passwords, matching other JSON input.
+
+Invalid settings or an unknown provider return HTTP 422. A missing password when
+saving a key returns HTTP 422 at `body.password`; an incorrect password returns
+HTTP 401. Unexpected failures return a generic HTTP 500. Successful connection
+reads, creates, and updates return plain JSON arrays. Single-connection responses
+contain one item; empty lists return `[]`. Provider choices also use a plain
+array. Delete returns HTTP 204 without a body. Clients decode these bodies into
+shared contracts without a `Body`, `connections`, or `providers` object wrapper.
+
+Stored credentials and account passwords are excluded from responses and logs.
+This API saves connections and keys; runtime AI requests are a separate task.
+
+Setup seeds presets for [OpenAI](https://developers.openai.com/api/reference/overview),
+[Anthropic](https://platform.claude.com/docs/en/api/overview), and
+[Google Gemini](https://ai.google.dev/api/models). The seed entries live in
+[`scripts/setup-db.sql`](scripts/setup-db.sql). Rerun the setup command in
+[Running Stelis](docs/running.md) to add them to an existing database, preserving
+existing entries and administrator edits. Editing seed SQL alone does not update
+a running database. An admin-only endpoint to add providers is tracked in
+[TODO.md](TODO.md).

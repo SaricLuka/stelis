@@ -22,6 +22,16 @@
 - Exclude password hashes, session token hashes, and encrypted API credentials from JSON with `json:"-"`; do not expose them in responses or logs.
 - Keep the README's project structure and shared-contract guidance aligned with these conventions when adding or moving types.
 
+# AI API connections and providers
+
+- Keep connection management in `server/internal/apiconnection`, using the existing `api` and `api_provider` tables. Scope every connection read, update, and delete to the authenticated user, including admin requests; return HTTP 404 for missing or unowned connections.
+- Return plain JSON arrays for successful connection list, get, create, and update responses. A single connection is a one-item array; an empty list is `[]`. Delete returns HTTP 204 without a body. Return provider choices as a plain array too.
+- Require a positive `providerId` referencing the database catalog. Let users select it through `GET /api-providers`; connection input must not accept custom URLs or URL overrides. Provider URLs belong to the catalog. Keep the admin endpoint for adding providers tracked in TODO until implemented.
+- Maintain provider presets in `scripts/setup-db.sql` with conflict handling that preserves existing entries and administrator edits. Document when an existing database needs setup rerun; adding seed SQL does not update a running database automatically.
+- Encrypt nonempty API keys before persistence using a verified account password and a password-based authenticated encryption format with fresh randomness; never use the bcrypt hash as the encryption key. Keep encryption code with the connection feature and runtime AI requests separate.
+- On connection update, omitted/null tokens preserve the key for the same provider; an empty token removes it. Changing providers clears the old key unless a new key is supplied. Return only `hasToken` as credential status.
+- Exclude query arguments and raw database errors from SQL tracing because they can contain ciphertext, password hashes, or rejected row contents. Use explicit guarded migrations for provider/schema changes in existing databases.
+
 # Input validation
 
 - Keep reusable input rules in root `internal/validations` so the backend and Go TUI share them; do not import Huma or UI packages there.

@@ -23,5 +23,5 @@ func Run(ctx context.Context) error {
 	repositories := newRepositories(db)
 	services := newServices(repositories, settings)
 
-	return httpserver.Run(ctx, settings.Server, Version(), services.auth)
+	return httpserver.Run(ctx, settings.Server, Version(), services.auth, services.connections)
 }

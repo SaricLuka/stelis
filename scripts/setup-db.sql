@@ -84,7 +84,7 @@ CREATE OR REPLACE TRIGGER set_updated_at
 CREATE INDEX IF NOT EXISTS sessions_user_id_idx ON public.sessions (user_id);
 CREATE INDEX IF NOT EXISTS sessions_expires_at_idx ON public.sessions (expires_at);
 
--- Catalog of supported API providers. Populate as integrations are implemented.
+-- Provider presets for connection settings; runtime AI integrations are separate.
 CREATE TABLE IF NOT EXISTS public.api_provider (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name text NOT NULL UNIQUE CHECK (btrim(name) <> ''),
@@ -97,22 +97,29 @@ CREATE OR REPLACE TRIGGER set_updated_at
     BEFORE UPDATE ON public.api_provider
     FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
--- User-owned API connections; custom connections have no catalog provider.
+-- Reference endpoints:
+-- https://developers.openai.com/api/reference/overview
+-- https://platform.claude.com/docs/en/api/overview
+-- https://ai.google.dev/api/models
+-- Preserve administrator edits when setup is rerun.
+INSERT INTO public.api_provider (name, base_url)
+VALUES ('OpenAI', 'https://api.openai.com/v1'),
+       ('Anthropic', 'https://api.anthropic.com/v1'),
+       ('Google Gemini', 'https://generativelanguage.googleapis.com/v1beta')
+ON CONFLICT (name) DO NOTHING;
+
+-- User-owned API connections must select a provider from the catalog.
 -- Token encryption uses a password-derived key, never the stored password_hash.
 -- Store a complete encoded encryption format (such as password-based JWE),
 -- including algorithm identifiers, KDF settings, salt, nonce, and auth tag.
 CREATE TABLE IF NOT EXISTS public.api (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id bigint NOT NULL REFERENCES public.users (id) ON DELETE CASCADE,
-    api_provider_id bigint REFERENCES public.api_provider (id) ON DELETE RESTRICT,
+    api_provider_id bigint NOT NULL REFERENCES public.api_provider (id) ON DELETE RESTRICT,
     name text NOT NULL CHECK (btrim(name) <> ''),
-    base_url text CHECK (base_url IS NULL OR btrim(base_url) <> ''),
     token_encrypted text CHECK (btrim(token_encrypted) <> ''),
     created_at timestamptz NOT NULL DEFAULT now(),
-    updated_at timestamptz NOT NULL DEFAULT now(),
-    CONSTRAINT custom_api_requires_base_url CHECK (
-        api_provider_id IS NOT NULL OR base_url IS NOT NULL
-    )
+    updated_at timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE OR REPLACE TRIGGER set_updated_at
