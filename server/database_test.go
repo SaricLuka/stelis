@@ -9,6 +9,7 @@ import (
 
 	"github.com/SaricLuka/stelis/internal/logging"
 	"github.com/SaricLuka/stelis/server/internal/config"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/tracelog"
 )
 
@@ -49,5 +50,31 @@ func TestDatabaseLogLevels(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestDatabaseLogsExcludeCredentials(t *testing.T) {
+	pool, err := newDatabasePool(context.Background(), config.DatabaseConfig{Host: "localhost", Port: 5432, Name: "test", SSLMode: "disable", LogQueries: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	tracer := pool.Config().ConnConfig.Tracer.(*tracelog.TraceLog)
+	original := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(original) })
+	var output bytes.Buffer
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&output, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	secret := "private-encrypted-credential"
+	tracer.Logger.Log(context.Background(), tracelog.LogLevelError, "Query", map[string]any{
+		"sql":        "INSERT INTO public.api (...) VALUES ($1)",
+		"args":       []any{secret},
+		"err":        &pgconn.PgError{Code: "23514", Message: secret, Detail: secret},
+		"commandTag": "INSERT 0 1",
+	})
+	if strings.Contains(output.String(), secret) || strings.Contains(output.String(), "args") {
+		t.Fatal("database tracing leaks credentials")
+	}
+	if !strings.Contains(output.String(), "23514") || !strings.Contains(output.String(), "INSERT INTO public.api") {
+		t.Fatal("database tracing lost safe query diagnostics")
 	}
 }

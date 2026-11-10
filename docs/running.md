@@ -117,8 +117,8 @@ existing session expiry times stay as stored.
 
 ## Temporary SQL logging
 
-Database logs are emitted at DEBUG, including driver errors; application failures
-are still logged separately at ERROR. Query logging is off by default. To enable
+Database trace events are emitted at DEBUG; application failures are still
+logged separately at ERROR. Query logging is off by default. To enable
 it, set both `STELIS_DATABASE_LOG_QUERIES=true` and `STELIS_LOG_LEVEL=debug` in
 `.env`, or override them for the server:
 
@@ -127,10 +127,11 @@ STELIS_LOG_LEVEL=debug STELIS_DATABASE_LOG_QUERIES=true docker compose up -d --b
 docker compose logs -f server
 ```
 
-Logs forward pgx trace details to the application logger, including SQL statements,
-bound parameter values, execution time, errors, and command tags such as `SELECT 1`
-or `INSERT 0 1`. Command tags report row counts; returned row contents are not
-included by pgx tracing. pgx truncates long string and byte parameters.
+Logs include SQL statements, execution time, process IDs, and command tags such
+as `SELECT 1` or `INSERT 0 1`. Failures include a flag and PostgreSQL SQLSTATE
+when available. Bound parameter values and raw driver errors are excluded because
+they can contain credentials or rejected row contents. Command tags report row
+counts; returned row contents are not logged.
 
 To disable logging, recreate the server with the flag set to false:
 

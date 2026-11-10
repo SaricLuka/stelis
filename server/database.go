@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -9,6 +10,7 @@ import (
 	"strconv"
 
 	"github.com/SaricLuka/stelis/server/internal/config"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/tracelog"
 )
@@ -33,7 +35,22 @@ func newDatabasePool(ctx context.Context, settings config.DatabaseConfig) (*pgxp
 			LogLevel: tracelog.LogLevelDebug,
 			Config:   &tracelog.TraceLogConfig{TimeKey: "duration"},
 			Logger: tracelog.LoggerFunc(func(ctx context.Context, _ tracelog.LogLevel, msg string, data map[string]any) {
-				slog.Log(ctx, slog.LevelDebug, "PostgreSQL "+msg, "details", data)
+				// Query arguments and full database errors can contain encrypted
+				// credentials, password hashes, or rejected row contents.
+				details := make(map[string]any)
+				for _, key := range []string{"sql", "commandTag", "duration", "pid"} {
+					if value, ok := data[key]; ok {
+						details[key] = value
+					}
+				}
+				if err, ok := data["err"].(error); ok {
+					details["failed"] = true
+					var databaseError *pgconn.PgError
+					if errors.As(err, &databaseError) {
+						details["sqlState"] = databaseError.Code
+					}
+				}
+				slog.Log(ctx, slog.LevelDebug, "PostgreSQL "+msg, "details", details)
 			}),
 		}
 	}
