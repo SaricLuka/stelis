@@ -10,8 +10,17 @@
 - Keep transport and UI concerns out of application logic, and keep package dependencies acyclic.
 - Split growing packages along clear responsibilities rather than creating catch-all `utils`, `helpers`, or `common` packages.
 - Keep tests alongside the packages they exercise.
-- Keep Huma response `Body` definitions nested in their output structs; initialize the output and then assign its body fields.
+- Keep Huma response `Body` wrappers in backend handlers. For object bodies, keep the definition nested in the output struct and embed the shared contract when appropriate; array bodies can use shared slice contracts directly. Initialize the output and then assign its body fields or array.
 - Update the project structure in `README.md` when adding or reorganizing packages.
+
+# Shared models and API contracts
+
+- Keep application entity models in root `internal/models` so backend features and the Go frontend/TUI share the same definitions and meaning. Organize them by responsibility, such as `auth.go` and `apiconnection.go`.
+- Keep reusable JSON request and response payload types in root `internal/contracts`, including validation and documentation tags on request fields. Import these types directly instead of duplicating them or adding feature-local aliases.
+- Keep both shared packages independent of Huma, backend implementation packages, and UI packages. Frontends decode the contents of a Huma response's `Body`, not its backend wrapper.
+- Keep Huma-specific input/output wrappers, path parameter binding, and HTTP behavior in backend adapters. Use the shared contracts inside those wrappers.
+- Exclude password hashes, session token hashes, and encrypted API credentials from JSON with `json:"-"`; do not expose them in responses or logs.
+- Keep the README's project structure and shared-contract guidance aligned with these conventions when adding or moving types.
 
 # Input validation
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/SaricLuka/stelis/internal/contracts"
 	"github.com/SaricLuka/stelis/internal/serror"
 	"github.com/SaricLuka/stelis/server/internal/httpaccess"
 	"github.com/SaricLuka/stelis/server/internal/httpinput"
@@ -11,7 +12,7 @@ import (
 )
 
 type LoginOutput struct {
-	Body Token
+	Body struct{ contracts.Token }
 }
 
 func RegisterRoutes(api huma.API, service *Service) {
@@ -26,7 +27,7 @@ func RegisterRoutes(api huma.API, service *Service) {
 		}
 		return nil, nil
 	}, httpaccess.User)
-	huma.Post(api, "/auth/login", func(ctx context.Context, input *httpinput.Input[Credentials]) (*LoginOutput, error) {
+	huma.Post(api, "/auth/login", func(ctx context.Context, input *httpinput.Input[contracts.Credentials]) (*LoginOutput, error) {
 		token, err := service.Login(ctx, input.Body)
 		if errors.Is(err, ErrInvalidCredentials) {
 			return nil, huma.Error401Unauthorized("Wrong username or password.")
@@ -36,10 +37,10 @@ func RegisterRoutes(api huma.API, service *Service) {
 			return nil, huma.Error500InternalServerError("Unable to log in.")
 		}
 		output := &LoginOutput{}
-		output.Body = token
+		output.Body.Token = token
 		return output, nil
 	}, httpaccess.Public)
-	huma.Post(api, "/auth/register", func(ctx context.Context, input *httpinput.Input[Credentials]) (*struct{}, error) {
+	huma.Post(api, "/auth/register", func(ctx context.Context, input *httpinput.Input[contracts.Credentials]) (*struct{}, error) {
 		err := service.Register(ctx, input.Body)
 		if errors.Is(err, ErrUsernameTaken) {
 			return nil, huma.Error409Conflict("Username already taken.", &huma.ErrorDetail{

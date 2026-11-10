@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/SaricLuka/stelis/internal/models"
 	"github.com/SaricLuka/stelis/internal/serror"
 	"github.com/SaricLuka/stelis/server/internal/auth"
 	"github.com/SaricLuka/stelis/server/internal/httpaccess"
@@ -13,7 +14,7 @@ import (
 )
 
 type sessionAuthenticator interface {
-	Authenticate(context.Context, string) (auth.Principal, error)
+	Authenticate(context.Context, string) (models.Principal, error)
 }
 
 // configureSessionAuth protects operations by default. Public operations opt out

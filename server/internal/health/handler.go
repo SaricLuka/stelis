@@ -3,13 +3,14 @@ package health
 import (
 	"context"
 
+	"github.com/SaricLuka/stelis/internal/contracts"
 	"github.com/SaricLuka/stelis/server/internal/httpaccess"
 	"github.com/danielgtaylor/huma/v2"
 )
 
 type GetHealthOutput struct {
 	Body struct {
-		Version string `json:"stelis" doc:"Backend version"`
+		contracts.Health
 	}
 }
 

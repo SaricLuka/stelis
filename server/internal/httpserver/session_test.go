@@ -9,15 +9,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SaricLuka/stelis/internal/models"
 	"github.com/SaricLuka/stelis/server/internal/auth"
 	"github.com/SaricLuka/stelis/server/internal/httpaccess"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 )
 
-type authenticateFunc func(context.Context, string) (auth.Principal, error)
+type authenticateFunc func(context.Context, string) (models.Principal, error)
 
-func (f authenticateFunc) Authenticate(ctx context.Context, token string) (auth.Principal, error) {
+func (f authenticateFunc) Authenticate(ctx context.Context, token string) (models.Principal, error) {
 	return f(ctx, token)
 }
 
@@ -46,10 +47,10 @@ func TestSessionMiddleware(t *testing.T) {
 			config := huma.DefaultConfig("Test", "1.0.0")
 			config.CreateHooks = nil
 			api := humago.New(mux, config)
-			principal := auth.Principal{SessionID: 42, UserID: 7, Role: "admin", ExpiresAt: time.Now().Add(time.Hour)}
+			principal := models.Principal{SessionID: 42, UserID: 7, Role: "admin", ExpiresAt: time.Now().Add(time.Hour)}
 			calls := 0
 			key := struct{}{}
-			configureSessionAuth(api, authenticateFunc(func(ctx context.Context, token string) (auth.Principal, error) {
+			configureSessionAuth(api, authenticateFunc(func(ctx context.Context, token string) (models.Principal, error) {
 				calls++
 				if token != "secret-token" {
 					t.Error("wrong token")
@@ -151,9 +152,9 @@ func TestRouteAccess(t *testing.T) {
 				config.CreateHooks = nil
 				api := humago.New(mux, config)
 				calls := 0
-				configureSessionAuth(api, authenticateFunc(func(context.Context, string) (auth.Principal, error) {
+				configureSessionAuth(api, authenticateFunc(func(context.Context, string) (models.Principal, error) {
 					calls++
-					return auth.Principal{SessionID: 42, Role: identity.role}, nil
+					return models.Principal{SessionID: 42, Role: identity.role}, nil
 				}))
 				handled := false
 				huma.Get(api, "/access", func(context.Context, *struct{}) (*struct{}, error) {

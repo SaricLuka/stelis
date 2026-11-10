@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/SaricLuka/stelis/internal/contracts"
+	"github.com/SaricLuka/stelis/internal/models"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 )
@@ -53,7 +55,7 @@ func TestLogout(t *testing.T) {
 			RegisterRoutes(api, &Service{repository: repository})
 			request := httptest.NewRequest(http.MethodPost, "/auth/logout", nil)
 			if test.authenticated {
-				request = request.WithContext(WithPrincipal(request.Context(), Principal{SessionID: 42}))
+				request = request.WithContext(WithPrincipal(request.Context(), models.Principal{SessionID: 42}))
 			}
 			response := httptest.NewRecorder()
 			mux.ServeHTTP(response, request)
@@ -94,28 +96,28 @@ func TestAuthRejectsInvalidInput(t *testing.T) {
 	usernameChars := "Username must contain only letters, numbers, underscores, or hyphens."
 	for _, test := range []struct {
 		name        string
-		credentials Credentials
+		credentials contracts.Credentials
 		messages    map[string][]string
 	}{
-		{"both fields", Credentials{Username: "ab", Password: "onlylowercase"}, map[string][]string{
+		{"both fields", contracts.Credentials{Username: "ab", Password: "onlylowercase"}, map[string][]string{
 			"body.username": {usernameShort}, "body.password": {uppercase, number, special},
 		}},
-		{"empty password", Credentials{Username: "alice"}, map[string][]string{
+		{"empty password", contracts.Credentials{Username: "alice"}, map[string][]string{
 			"body.password": {lowercase, uppercase, number, special},
 		}},
-		{"spaces in username", Credentials{Username: " ab ", Password: "Ab1!"}, map[string][]string{"body.username": {usernameChars}}},
-		{"long username", Credentials{Username: strings.Repeat("a", 33), Password: "Ab1!"}, map[string][]string{"body.username": {usernameLong}}},
-		{"length and username character errors", Credentials{Username: strings.Repeat("界", 33), Password: "Ab1!"}, map[string][]string{"body.username": {usernameLong, usernameChars}}},
-		{"null in username", Credentials{Username: "ali\x00ce", Password: "Ab1!"}, map[string][]string{"body.username": {usernameChars}}},
-		{"missing lowercase", Credentials{Username: "alice", Password: "ABC1!"}, map[string][]string{"body.password": {lowercase}}},
-		{"missing uppercase", Credentials{Username: "alice", Password: "abc1!"}, map[string][]string{"body.password": {uppercase}}},
-		{"missing number", Credentials{Username: "alice", Password: "Abc!"}, map[string][]string{"body.password": {number}}},
-		{"missing special", Credentials{Username: "alice", Password: "Abc1"}, map[string][]string{"body.password": {special}}},
-		{"spaces are not special", Credentials{Username: "alice", Password: "Abc1 \t\u00a0"}, map[string][]string{"body.password": {special}}},
-		{"password byte limit", Credentials{Username: "alice", Password: "Ab1!" + strings.Repeat("é", 35)}, map[string][]string{
+		{"spaces in username", contracts.Credentials{Username: " ab ", Password: "Ab1!"}, map[string][]string{"body.username": {usernameChars}}},
+		{"long username", contracts.Credentials{Username: strings.Repeat("a", 33), Password: "Ab1!"}, map[string][]string{"body.username": {usernameLong}}},
+		{"length and username character errors", contracts.Credentials{Username: strings.Repeat("界", 33), Password: "Ab1!"}, map[string][]string{"body.username": {usernameLong, usernameChars}}},
+		{"null in username", contracts.Credentials{Username: "ali\x00ce", Password: "Ab1!"}, map[string][]string{"body.username": {usernameChars}}},
+		{"missing lowercase", contracts.Credentials{Username: "alice", Password: "ABC1!"}, map[string][]string{"body.password": {lowercase}}},
+		{"missing uppercase", contracts.Credentials{Username: "alice", Password: "abc1!"}, map[string][]string{"body.password": {uppercase}}},
+		{"missing number", contracts.Credentials{Username: "alice", Password: "Abc!"}, map[string][]string{"body.password": {number}}},
+		{"missing special", contracts.Credentials{Username: "alice", Password: "Abc1"}, map[string][]string{"body.password": {special}}},
+		{"spaces are not special", contracts.Credentials{Username: "alice", Password: "Abc1 \t\u00a0"}, map[string][]string{"body.password": {special}}},
+		{"password byte limit", contracts.Credentials{Username: "alice", Password: "Ab1!" + strings.Repeat("é", 35)}, map[string][]string{
 			"body.password": {"Password must contain at most 72 bytes."},
 		}},
-		{"length and character errors", Credentials{Username: "alice", Password: strings.Repeat("a", 73)}, map[string][]string{
+		{"length and character errors", contracts.Credentials{Username: "alice", Password: strings.Repeat("a", 73)}, map[string][]string{
 			"body.password": {"Password must contain at most 72 bytes.", uppercase, number, special},
 		}},
 	} {

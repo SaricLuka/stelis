@@ -6,6 +6,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/SaricLuka/stelis/internal/contracts"
+	"github.com/SaricLuka/stelis/internal/models"
 	"github.com/SaricLuka/stelis/internal/serror"
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/crypto/bcrypt"
@@ -15,25 +17,16 @@ var ErrInvalidCredentials = errors.New("invalid credentials")
 var ErrUsernameTaken = errors.New("username already taken")
 var ErrInvalidSession = errors.New("invalid or expired session")
 
-type Credentials struct {
-	Username string `json:"username" validate:"username" doc:"Unique username containing 3 to 32 ASCII letters, numbers, underscores, or hyphens."`
-	Password string `json:"password" validate:"password" doc:"Required password containing a lowercase letter (a-z), uppercase letter (A-Z), digit (0-9), and special character (punctuation or symbol). At most 72 bytes; surrounding spaces are trimmed and spaces do not count as special characters."`
-}
-
-type Token struct {
-	SessionToken string `json:"sessionToken"`
-}
-
 type Service struct {
 	repository      authRepository
 	sessionLifetime time.Duration
 }
 
 type authRepository interface {
-	GetUserByUsername(context.Context, string) (User, error)
+	GetUserByUsername(context.Context, string) (models.User, error)
 	CreateUser(context.Context, string, string) error
-	CreateSession(context.Context, Session) error
-	GetSessionPrincipal(context.Context, []byte) (Principal, error)
+	CreateSession(context.Context, models.Session) error
+	GetSessionPrincipal(context.Context, []byte) (models.Principal, error)
 	DeleteSession(context.Context, int64) error
 }
 
@@ -41,19 +34,19 @@ func NewService(repository *Repository, sessionLifetime time.Duration) *Service 
 	return &Service{repository: repository, sessionLifetime: sessionLifetime}
 }
 
-func (s *Service) Login(ctx context.Context, credentials Credentials) (Token, error) {
+func (s *Service) Login(ctx context.Context, credentials contracts.Credentials) (contracts.Token, error) {
 	user, err := s.validateCredentials(ctx, credentials)
 	if err != nil {
-		return Token{}, err
+		return contracts.Token{}, err
 	}
 	sessionToken, err := s.createSession(ctx, user.ID)
 	if err != nil {
-		return Token{}, err
+		return contracts.Token{}, err
 	}
-	return Token{SessionToken: sessionToken}, nil
+	return contracts.Token{SessionToken: sessionToken}, nil
 }
 
-func (s *Service) Register(ctx context.Context, credentials Credentials) error {
+func (s *Service) Register(ctx context.Context, credentials contracts.Credentials) error {
 	passwordHash, err := bcrypt.GenerateFromPassword([]byte(credentials.Password), bcrypt.DefaultCost)
 	if err != nil {
 		return serror.New("hash password", err)
@@ -66,41 +59,41 @@ func (s *Service) Logout(ctx context.Context, sessionID int64) error {
 	return s.repository.DeleteSession(ctx, sessionID)
 }
 
-func (s *Service) Authenticate(ctx context.Context, sessionToken string) (Principal, error) {
+func (s *Service) Authenticate(ctx context.Context, sessionToken string) (models.Principal, error) {
 	hash := sha256.Sum256([]byte(sessionToken))
 	principal, err := s.repository.GetSessionPrincipal(ctx, hash[:])
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Principal{}, ErrInvalidSession
+		return models.Principal{}, ErrInvalidSession
 	}
 	if err != nil {
-		return Principal{}, err
+		return models.Principal{}, err
 	}
 	if !principal.ExpiresAt.After(time.Now()) {
-		return Principal{}, ErrInvalidSession
+		return models.Principal{}, ErrInvalidSession
 	}
 	return principal, nil
 }
 
-func (s *Service) validateCredentials(ctx context.Context, credentials Credentials) (User, error) {
+func (s *Service) validateCredentials(ctx context.Context, credentials contracts.Credentials) (models.User, error) {
 	user, err := s.repository.GetUserByUsername(ctx, credentials.Username)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return User{}, ErrInvalidCredentials
+		return models.User{}, ErrInvalidCredentials
 	}
 	if err != nil {
-		return User{}, err
+		return models.User{}, err
 	}
 	err = bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(credentials.Password))
 	if errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
-		return User{}, ErrInvalidCredentials
+		return models.User{}, ErrInvalidCredentials
 	}
 	if err != nil {
-		return User{}, serror.New("verify password", err)
+		return models.User{}, serror.New("verify password", err)
 	}
 	return user, nil
 }
 
 func (s *Service) createSession(ctx context.Context, userID int64) (sessionToken string, err error) {
-	session := Session{
+	session := models.Session{
 		UserID:    userID,
 		ExpiresAt: time.Now().Add(s.sessionLifetime),
 	}

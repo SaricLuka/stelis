@@ -3,29 +3,13 @@ package auth
 import (
 	"context"
 	"errors"
-	"time"
 
+	"github.com/SaricLuka/stelis/internal/models"
 	"github.com/SaricLuka/stelis/internal/serror"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
-
-type User struct {
-	ID           int64  `db:"id"`
-	Username     string `db:"username"`
-	PasswordHash string `db:"password_hash"`
-	RoleID       int64  `db:"role_id"`
-}
-
-type Session struct {
-	ID        int64     `db:"id"`
-	UserID    int64     `db:"user_id"`
-	TokenHash []byte    `db:"token_hash"`
-	ExpiresAt time.Time `db:"expires_at"`
-	CreatedAt time.Time `db:"created_at"`
-	UpdatedAt time.Time `db:"updated_at"`
-}
 
 type Repository struct {
 	db *pgxpool.Pool
@@ -35,27 +19,19 @@ func NewRepository(db *pgxpool.Pool) *Repository {
 	return &Repository{db: db}
 }
 
-func (r *Repository) GetUserByUsername(ctx context.Context, username string) (User, error) {
+func (r *Repository) GetUserByUsername(ctx context.Context, username string) (models.User, error) {
 	const query = `
         SELECT id,
                username,
                password_hash,
-               role_id
+               role_id,
+               created_at,
+               updated_at
         FROM public.users
         WHERE username = @username
 	`
 
-	var user User
-	err := r.db.QueryRow(ctx, query, pgx.StrictNamedArgs{"username": username}).Scan(
-		&user.ID,
-		&user.Username,
-		&user.PasswordHash,
-		&user.RoleID,
-	)
-	if err != nil {
-		return User{}, serror.New("get user by username", err)
-	}
-	return user, nil
+	return scanUser(r.db.QueryRow(ctx, query, pgx.StrictNamedArgs{"username": username}))
 }
 
 func (r *Repository) CreateUser(ctx context.Context, username, passwordHash string) error {
@@ -82,7 +58,7 @@ func (r *Repository) CreateUser(ctx context.Context, username, passwordHash stri
 	return nil
 }
 
-func (r *Repository) CreateSession(ctx context.Context, session Session) error {
+func (r *Repository) CreateSession(ctx context.Context, session models.Session) error {
 	const query = `
 		INSERT INTO public.sessions (user_id,
 		                             token_hash,
@@ -99,7 +75,7 @@ func (r *Repository) CreateSession(ctx context.Context, session Session) error {
 	return nil
 }
 
-func (r *Repository) GetSessionPrincipal(ctx context.Context, tokenHash []byte) (Principal, error) {
+func (r *Repository) GetSessionPrincipal(ctx context.Context, tokenHash []byte) (models.Principal, error) {
 	const query = `
 		SELECT s.id, s.user_id, r.name, s.expires_at
 		FROM public.sessions s
@@ -107,14 +83,7 @@ func (r *Repository) GetSessionPrincipal(ctx context.Context, tokenHash []byte) 
 		JOIN public.role r ON r.id = u.role_id
 		WHERE s.token_hash = @token_hash
 	`
-	var principal Principal
-	err := r.db.QueryRow(ctx, query, pgx.StrictNamedArgs{"token_hash": tokenHash}).Scan(
-		&principal.SessionID, &principal.UserID, &principal.Role, &principal.ExpiresAt,
-	)
-	if err != nil {
-		return Principal{}, serror.New("get session principal", err)
-	}
-	return principal, nil
+	return scanPrincipal(r.db.QueryRow(ctx, query, pgx.StrictNamedArgs{"token_hash": tokenHash}))
 }
 
 func (r *Repository) DeleteSession(ctx context.Context, sessionID int64) error {
@@ -127,4 +96,31 @@ func (r *Repository) DeleteSession(ctx context.Context, sessionID int64) error {
 		return serror.New("delete session", err)
 	}
 	return nil
+}
+
+func scanUser(row pgx.Row) (models.User, error) {
+	var user models.User
+	err := row.Scan(
+		&user.ID,
+		&user.Username,
+		&user.PasswordHash,
+		&user.RoleID,
+		&user.CreatedAt,
+		&user.UpdatedAt,
+	)
+	if err != nil {
+		return models.User{}, serror.New("get user by username", err)
+	}
+	return user, nil
+}
+
+func scanPrincipal(row pgx.Row) (models.Principal, error) {
+	var principal models.Principal
+	err := row.Scan(
+		&principal.SessionID, &principal.UserID, &principal.Role, &principal.ExpiresAt,
+	)
+	if err != nil {
+		return models.Principal{}, serror.New("get session principal", err)
+	}
+	return principal, nil
 }

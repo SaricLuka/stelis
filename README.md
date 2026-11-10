@@ -12,6 +12,11 @@ application defaults live in Go, and no YAML configuration is needed.
 ```text
 go.mod                Single module shared by the backend and TUI
 internal/
+  models/             Shared application entities for backend and Go TUI
+    auth.go           User, session, and authenticated principal models
+  contracts/          Shared JSON request and response payloads
+    auth.go           Login/registration credentials and token response
+    health.go         Backend health/version response
   envfile/            Optional .env loading that preserves environment overrides
   logging/            ECS JSON and text logger configuration
   serror/             Structured diagnostic errors shared by startup and backend code
@@ -30,7 +35,7 @@ server/
   services.go         Service dependency wiring
   internal/
     auth/             Registration, login, logout, and PostgreSQL persistence
-      handler.go      HTTP routes, request/response types, and Huma validation
+      handler.go      HTTP routes, Huma wrappers, and request validation
       service.go      Registration, password verification, and session lifecycle
       context.go      Authenticated session identity shared through request context
       repository.go   User creation, lookup, and session persistence/deletion
@@ -77,6 +82,25 @@ HTTP handlers and terminal screens call application logic. Application logic
 should not depend on HTTP or terminal UI packages. Package imports must remain
 acyclic. Avoid catch-all packages such as `utils`, `helpers`, or `common`; keep
 helpers with the feature that uses them.
+
+## Shared models and API contracts
+
+Keep application entities in root `internal/models` and JSON request/response
+payloads in root `internal/contracts`, organized by responsibility. Backend
+features and the Go frontend/TUI import these definitions directly instead of
+creating duplicate types or aliases. Both packages stay independent of Huma,
+backend implementation packages, and UI code.
+
+Auth uses shared `User`, `Session`, and `Principal` models, and shared
+`Credentials` and `Token` payloads; health uses `contracts.Health`. Models retain
+complete database fields, including IDs and timestamps. Password and session
+token hashes use `json:"-"` and stay out of responses and logs.
+
+Huma input/output wrappers, path binding, validation resolution, and HTTP errors
+remain in backend adapters. The frontend decodes only the contents of `Body`,
+using the shared contract. Before validating TUI input with `validations.Struct`,
+trim it to match HTTP normalization. A separately built web frontend can use the
+generated OpenAPI schema. See [AGENTS.md](AGENTS.md) for development rules.
 
 ## Request validation
 

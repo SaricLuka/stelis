@@ -9,15 +9,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SaricLuka/stelis/internal/models"
 	"github.com/jackc/pgx/v5"
 )
 
 type sessionRepository struct {
 	authRepository
-	lookup func(context.Context, []byte) (Principal, error)
+	lookup func(context.Context, []byte) (models.Principal, error)
 }
 
-func (r sessionRepository) GetSessionPrincipal(ctx context.Context, hash []byte) (Principal, error) {
+func (r sessionRepository) GetSessionPrincipal(ctx context.Context, hash []byte) (models.Principal, error) {
 	return r.lookup(ctx, hash)
 }
 
@@ -25,18 +26,18 @@ func TestAuthenticate(t *testing.T) {
 	databaseErr := errors.New("database unavailable")
 	for _, test := range []struct {
 		name      string
-		principal Principal
+		principal models.Principal
 		lookupErr error
 		wantErr   error
 	}{
-		{name: "active", principal: Principal{SessionID: 42, UserID: 7, Role: "admin", ExpiresAt: time.Now().Add(time.Hour)}},
-		{name: "expired", principal: Principal{ExpiresAt: time.Now().Add(-time.Second)}, wantErr: ErrInvalidSession},
+		{name: "active", principal: models.Principal{SessionID: 42, UserID: 7, Role: "admin", ExpiresAt: time.Now().Add(time.Hour)}},
+		{name: "expired", principal: models.Principal{ExpiresAt: time.Now().Add(-time.Second)}, wantErr: ErrInvalidSession},
 		{name: "unknown or revoked", lookupErr: fmt.Errorf("lookup: %w", pgx.ErrNoRows), wantErr: ErrInvalidSession},
 		{name: "database failure", lookupErr: databaseErr, wantErr: databaseErr},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			ctx := context.Background()
-			repository := sessionRepository{lookup: func(gotCtx context.Context, hash []byte) (Principal, error) {
+			repository := sessionRepository{lookup: func(gotCtx context.Context, hash []byte) (models.Principal, error) {
 				if gotCtx != ctx {
 					t.Error("context not propagated")
 				}
@@ -54,7 +55,7 @@ func TestAuthenticate(t *testing.T) {
 			if err == nil && got != test.principal {
 				t.Errorf("expected %+v, got %+v", test.principal, got)
 			}
-			if err != nil && got != (Principal{}) {
+			if err != nil && got != (models.Principal{}) {
 				t.Error("failed authentication returned an identity")
 			}
 		})
