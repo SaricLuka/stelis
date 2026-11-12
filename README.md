@@ -26,6 +26,7 @@ internal/
     validator.go      Generic validator setup, registration, and field/message errors
     username.go       Username rule and messages
     password.go       Password character rules and bcrypt byte limit
+    bcrypt.go         Bcrypt hash validation for initial admin configuration
     connection.go     Connection name validation
     apitoken.go       API key byte limit and character validation
 cmd/
@@ -45,7 +46,7 @@ server/
       repository.go   PostgreSQL queries scoped to the authenticated owner
     auth/             Registration, login, logout, and PostgreSQL persistence
       handler.go      HTTP routes, Huma wrappers, and request validation
-      service.go      Registration, password verification, and session lifecycle
+      service.go      Registration, initial admin creation, password verification, and sessions
       context.go      Authenticated session identity shared through request context
       repository.go   User creation, lookup, and session persistence/deletion
       token.go        Random session tokens and SHA-256 hashing
@@ -211,6 +212,21 @@ session; call login separately. Invalid registration input returns HTTP 422 with
 field-specific messages in the `errors` array (`location` and `message`). An
 existing username returns HTTP 409 with a `body.username` error, and unexpected
 failures return HTTP 500.
+Set `STELIS_ADMIN_USERNAME` and `STELIS_ADMIN_PASSWORD` in `.env` to create an
+initial application administrator at backend startup. Both default to blank
+(disabled); set both together. The username follows registration rules;
+`STELIS_ADMIN_PASSWORD` must already contain a complete bcrypt hash, enclosed in
+single quotes in `.env` to preserve its `$` characters. Startup validates the
+hash and stores it unchanged, without hashing it again. Use a hash of a password
+that meets the login password rules; login still accepts the original password.
+Surrounding whitespace in the configuration is trimmed. Docker Compose forwards both variables to the server. Before
+opening the HTTP listener, the server creates the account with the `admin` role
+only if the username is absent. An existing account keeps its password and role,
+even if it is a regular user. Changing these environment values does not reset
+an existing account. Concurrent startups preserve whichever account already
+exists. Configured initialization failures stop startup; the database must
+already contain the `admin` role. No schema migration is needed.
+
 The setup script seeds `admin` and `user` roles by name.
 For an existing database, rerun setup or insert that role before using registration;
 Docker initialization scripts only run automatically for a new database volume.

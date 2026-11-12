@@ -25,7 +25,7 @@ type Service struct {
 type authRepository interface {
 	GetUserByUsername(context.Context, string) (models.User, error)
 	GetPasswordHash(context.Context, int64) (string, error)
-	CreateUser(context.Context, string, string) error
+	CreateUser(context.Context, string, string, string) error
 	CreateSession(context.Context, models.Session) error
 	GetSessionPrincipal(context.Context, []byte) (models.Principal, error)
 	DeleteSession(context.Context, int64) error
@@ -53,7 +53,7 @@ func (s *Service) Register(ctx context.Context, credentials contracts.Credential
 		return serror.New("hash password", err)
 	}
 
-	return s.repository.CreateUser(ctx, credentials.Username, string(passwordHash))
+	return s.repository.CreateUser(ctx, credentials.Username, string(passwordHash), "user")
 }
 
 func (s *Service) Logout(ctx context.Context, sessionID int64) error {
@@ -124,4 +124,25 @@ func (s *Service) VerifyPassword(ctx context.Context, userID int64, password str
 		return serror.New("verify account password", err)
 	}
 	return nil
+}
+
+// EnsureAdmin creates the configured admin only when its username is absent.
+// Existing accounts retain their password and role, including non-admin accounts.
+func (s *Service) EnsureAdmin(ctx context.Context, username, passwordHash string) error {
+	if username == "" && passwordHash == "" {
+		return nil
+	}
+	_, err := s.repository.GetUserByUsername(ctx, username)
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	err = s.repository.CreateUser(ctx, username, passwordHash, "admin")
+	// Another startup or registration may have created the username meanwhile.
+	if errors.Is(err, ErrUsernameTaken) {
+		return nil
+	}
+	return err
 }

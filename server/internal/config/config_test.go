@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/SaricLuka/stelis/server/internal/config"
+	"golang.org/x/crypto/bcrypt"
 )
 
 func cleanEnvironment(t *testing.T) {
@@ -15,7 +16,7 @@ func cleanEnvironment(t *testing.T) {
 		"STELIS_SERVER_HOST", "STELIS_SERVER_PORT", "STELIS_AUTH_SESSION_LIFETIME",
 		"STELIS_DATABASE_HOST", "STELIS_DATABASE_PORT", "STELIS_DATABASE_NAME",
 		"STELIS_DATABASE_USER", "STELIS_DATABASE_PASSWORD", "STELIS_DATABASE_SSLMODE",
-		"STELIS_DATABASE_LOG_QUERIES",
+		"STELIS_DATABASE_LOG_QUERIES", "STELIS_ADMIN_USERNAME", "STELIS_ADMIN_PASSWORD",
 	} {
 		t.Setenv(key, "")
 		if err := os.Unsetenv(key); err != nil {
@@ -80,6 +81,46 @@ func TestInvalidSettings(t *testing.T) {
 			_, err := config.Load()
 			if err == nil || !strings.Contains(err.Error(), tc.key) {
 				t.Fatalf("expected error naming %s, got %v", tc.key, err)
+			}
+		})
+	}
+}
+
+func TestAdminSettings(t *testing.T) {
+	hash, err := bcrypt.GenerateFromPassword([]byte("Secret1!"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, username, password, errorKey string
+	}{
+		{"disabled", "", "", ""},
+		{"configured", " admin ", " " + string(hash) + " ", ""},
+		{"missing password", "admin", "", "STELIS_ADMIN_PASSWORD"},
+		{"missing username", "", "Secret1!", "STELIS_ADMIN_USERNAME"},
+		{"invalid username", "bad name", "Secret1!", "STELIS_ADMIN_USERNAME"},
+		{"invalid password", "admin", "weak", "STELIS_ADMIN_PASSWORD"},
+		{"bcrypt limit", "admin", "Secret1!" + strings.Repeat("é", 33), "STELIS_ADMIN_PASSWORD"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cleanEnvironment(t)
+			t.Setenv("STELIS_ADMIN_USERNAME", tc.username)
+			t.Setenv("STELIS_ADMIN_PASSWORD", tc.password)
+			got, err := config.Load()
+			if tc.errorKey != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.errorKey) {
+					t.Fatalf("expected error naming %s", tc.errorKey)
+				}
+				if tc.password != "" && strings.Contains(err.Error(), tc.password) {
+					t.Fatal("error exposes password")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Admin.Username != strings.TrimSpace(tc.username) || got.Admin.PasswordHash != strings.TrimSpace(tc.password) {
+				t.Fatal("incorrect normalized credentials")
 			}
 		})
 	}

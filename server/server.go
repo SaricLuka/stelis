@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"fmt"
+	"time"
 
 	"github.com/SaricLuka/stelis/server/internal/config"
 	"github.com/SaricLuka/stelis/server/internal/httpserver"
@@ -22,6 +24,14 @@ func Run(ctx context.Context) error {
 
 	repositories := newRepositories(db)
 	services := newServices(repositories, settings)
+
+	// Bound startup database work before opening the HTTP listener.
+	startupCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	err = services.auth.EnsureAdmin(startupCtx, settings.Admin.Username, settings.Admin.PasswordHash)
+	cancel()
+	if err != nil {
+		return fmt.Errorf("initialize admin account: %w", err)
+	}
 
 	return httpserver.Run(ctx, settings.Server, Version(), services.auth, services.connections)
 }

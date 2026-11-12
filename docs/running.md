@@ -8,6 +8,21 @@ cp .env.example .env
 ```
 
 Edit `.env` to set database passwords and any other settings before starting.
+To create an initial application admin, also set `STELIS_ADMIN_USERNAME` and
+`STELIS_ADMIN_PASSWORD`. Use a username with 3–32 ASCII letters, digits,
+underscores, or hyphens. `STELIS_ADMIN_PASSWORD` must already be hashed with bcrypt
+(a complete 60-character `$2a$`, `$2b$`, or `$2y$` hash). Enclose the hash in single
+quotes in `.env` so its `$` characters stay literal. The server validates and
+stores that hash unchanged. Generate it from a password that meets login rules:
+lowercase, uppercase, a digit, and punctuation or a symbol, at most 72 bytes.
+Log in with that original password. Surrounding configuration whitespace is trimmed.
+Leave both blank to disable automatic creation; setting only one fails startup.
+The backend creates this user before serving requests only when the username
+is absent. Existing users retain their password and role. These are application
+credentials, separate from `POSTGRES_USER` and `POSTGRES_PASSWORD`. Compose passes
+them to the server on every startup; this works with existing database volumes.
+Changing `.env` requires restarting the local binary or recreating the Compose
+server (`docker compose up -d --build server`).
 All available settings are listed in `.env.example`. The backend loads `.env`
 from its working directory; existing environment variables take precedence,
 then `.env`, then Go defaults. A missing `.env` is allowed when the environment

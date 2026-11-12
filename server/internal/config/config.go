@@ -6,12 +6,20 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/SaricLuka/stelis/internal/validations"
 )
 
 type Config struct {
 	Server   ServerConfig
 	Database DatabaseConfig
 	Auth     AuthConfig
+	Admin    AdminConfig
+}
+
+type AdminConfig struct {
+	Username     string
+	PasswordHash string
 }
 
 type AuthConfig struct {
@@ -51,8 +59,21 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, fmt.Errorf("STELIS_DATABASE_LOG_QUERIES must be a boolean")
 	}
+	admin := AdminConfig{
+		Username:     strings.TrimSpace(value("STELIS_ADMIN_USERNAME", "")),
+		PasswordHash: strings.TrimSpace(value("STELIS_ADMIN_PASSWORD", "")),
+	}
+	if admin.Username != "" || admin.PasswordHash != "" {
+		if messages := validations.Username(admin.Username); len(messages) > 0 {
+			return Config{}, fmt.Errorf("STELIS_ADMIN_USERNAME: %s", strings.Join(messages, " "))
+		}
+		if messages := validations.BcryptHash(admin.PasswordHash); len(messages) > 0 {
+			return Config{}, fmt.Errorf("STELIS_ADMIN_PASSWORD: %s", strings.Join(messages, " "))
+		}
+	}
 	loaded := Config{
-		Auth: AuthConfig{SessionLifetime: sessionLifetime},
+		Admin: admin,
+		Auth:  AuthConfig{SessionLifetime: sessionLifetime},
 		Server: ServerConfig{
 			Host: strings.TrimSpace(value("STELIS_SERVER_HOST", "127.0.0.1")),
 			Port: serverPort,

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SaricLuka/stelis/internal/contracts"
 	"github.com/SaricLuka/stelis/internal/models"
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/crypto/bcrypt"
@@ -100,5 +101,80 @@ func TestVerifyPassword(t *testing.T) {
 				t.Fatal("verified a different user's password")
 			}
 		})
+	}
+}
+
+type bootstrapRepository struct {
+	authRepository
+	lookupErr, createErr error
+	lookups, creates     int
+	username, hash, role string
+}
+
+func (r *bootstrapRepository) GetUserByUsername(_ context.Context, username string) (models.User, error) {
+	r.lookups++
+	r.username = username
+	return models.User{RoleID: 2, PasswordHash: "existing"}, r.lookupErr
+}
+func (r *bootstrapRepository) CreateUser(_ context.Context, username, hash, role string) error {
+	r.creates++
+	r.username = username
+	r.hash = hash
+	r.role = role
+	return r.createErr
+}
+func TestEnsureAdmin(t *testing.T) {
+	hash, err := bcrypt.GenerateFromPassword([]byte("Secret1!"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	databaseErr := errors.New("database unavailable")
+	for _, tc := range []struct {
+		name                          string
+		disabled                      bool
+		lookupErr, createErr, wantErr error
+		lookups, creates              int
+	}{
+		{name: "disabled", disabled: true},
+		{name: "existing account", lookups: 1},
+		{name: "create admin", lookupErr: pgx.ErrNoRows, lookups: 1, creates: 1},
+		{name: "lookup failure", lookupErr: databaseErr, wantErr: databaseErr, lookups: 1},
+		{name: "concurrent creation", lookupErr: pgx.ErrNoRows, createErr: ErrUsernameTaken, lookups: 1, creates: 1},
+		{name: "insert failure", lookupErr: pgx.ErrNoRows, createErr: databaseErr, wantErr: databaseErr, lookups: 1, creates: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &bootstrapRepository{lookupErr: tc.lookupErr, createErr: tc.createErr}
+			service := &Service{repository: repo}
+			credentials := contracts.Credentials{Username: "admin", Password: string(hash)}
+			if tc.disabled {
+				credentials = contracts.Credentials{}
+			}
+			if err := service.EnsureAdmin(context.Background(), credentials.Username, credentials.Password); !errors.Is(err, tc.wantErr) {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if repo.lookups != tc.lookups || repo.creates != tc.creates {
+				t.Fatal("incorrect repository calls")
+			}
+			if repo.creates > 0 {
+				if repo.username != credentials.Username || repo.hash != credentials.Password || repo.role != "admin" {
+					t.Fatal("incorrect admin role or changed password hash")
+				}
+			}
+		})
+	}
+}
+
+func TestRegisterUsesUserRole(t *testing.T) {
+	repo := &bootstrapRepository{}
+	service := &Service{repository: repo}
+	credentials := contracts.Credentials{Username: "alice", Password: "Secret1!"}
+	if err := service.Register(context.Background(), credentials); err != nil {
+		t.Fatal(err)
+	}
+	if repo.role != "user" || repo.username != credentials.Username {
+		t.Fatal("registration must create a standard user")
+	}
+	if bcrypt.CompareHashAndPassword([]byte(repo.hash), []byte(credentials.Password)) != nil {
+		t.Fatal("registration did not hash the password")
 	}
 }

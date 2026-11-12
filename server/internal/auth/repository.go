@@ -34,7 +34,7 @@ func (r *Repository) GetUserByUsername(ctx context.Context, username string) (mo
 	return scanUser(r.db.QueryRow(ctx, query, pgx.StrictNamedArgs{"username": username}))
 }
 
-func (r *Repository) CreateUser(ctx context.Context, username, passwordHash string) error {
+func (r *Repository) CreateUser(ctx context.Context, username, passwordHash, roleName string) error {
 	const query = `
 		INSERT INTO public.users (username,
 		                          password_hash,
@@ -46,7 +46,7 @@ func (r *Repository) CreateUser(ctx context.Context, username, passwordHash stri
 	_, err := r.db.Exec(ctx, query, pgx.StrictNamedArgs{
 		"username":      username,
 		"password_hash": passwordHash,
-		"role_name":     "user",
+		"role_name":     roleName,
 	})
 	var databaseError *pgconn.PgError
 	if errors.As(err, &databaseError) && databaseError.Code == "23505" && databaseError.ConstraintName == "users_username_key" {
