@@ -8,7 +8,7 @@
 - [x] Add reusable public, user, and admin route access policies.
 - [x] Manage API connection settings with CRUD and provider choices.
 - [ ] Add AI API endpoints.
-- [ ] Add admin endpoints, including an admin-only endpoint to add API providers.
+- [x] Add admin endpoints to list and delete users, change user roles, list sessions by user ID and revoke sessions, add API providers, and list roles.
 
 - [x] Encrypt API keys with a verified account password and exclude them from logs/responses.
 - [ ] Mask API keys in the UI.

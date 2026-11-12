@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/SaricLuka/stelis/server/internal/admin"
 	"github.com/SaricLuka/stelis/server/internal/apiconnection"
 	"github.com/SaricLuka/stelis/server/internal/auth"
 	"github.com/SaricLuka/stelis/server/internal/config"
@@ -16,7 +17,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 )
 
-func Run(ctx context.Context, settings config.ServerConfig, version string, authService *auth.Service, connectionService *apiconnection.Service) error {
+func Run(ctx context.Context, settings config.ServerConfig, version string, authService *auth.Service, connectionService *apiconnection.Service, adminRepository *admin.Repository) error {
 	address := net.JoinHostPort(settings.Host, strconv.Itoa(settings.Port))
 	mux := http.NewServeMux()
 
@@ -24,7 +25,7 @@ func Run(ctx context.Context, settings config.ServerConfig, version string, auth
 	apiConfig.CreateHooks = nil
 	api := humago.New(mux, apiConfig)
 
-	registerRoutes(api, version, authService, connectionService)
+	registerRoutes(api, version, authService, connectionService, adminRepository)
 
 	listener, err := net.Listen("tcp", address)
 	if err != nil {

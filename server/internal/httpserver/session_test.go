@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/SaricLuka/stelis/internal/models"
+	"github.com/SaricLuka/stelis/server/internal/admin"
 	"github.com/SaricLuka/stelis/server/internal/auth"
 	"github.com/SaricLuka/stelis/server/internal/httpaccess"
 	"github.com/danielgtaylor/huma/v2"
@@ -98,7 +99,7 @@ func TestPublicRoutesAndLogoutProtection(t *testing.T) {
 	config.CreateHooks = nil
 	api := humago.New(mux, config)
 	// A nil service proves these requests never access session authentication.
-	registerRoutes(api, "test", nil, nil)
+	registerRoutes(api, "test", nil, nil, nil)
 	for _, test := range []struct {
 		method, path, body string
 		status             int
@@ -186,6 +187,51 @@ func TestRouteAccess(t *testing.T) {
 				}
 				if calls != wantCalls {
 					t.Errorf("expected %d auth calls, got %d", wantCalls, calls)
+				}
+			})
+		}
+	}
+}
+
+func TestAdminEndpointProtection(t *testing.T) {
+	for _, route := range []struct{ method, path, body string }{
+		{"DELETE", "/admin/users/0", ""},
+		{"PUT", "/admin/users/0/role", `{"roleId":1}`},
+		{"DELETE", "/admin/sessions/0", ""},
+		{"GET", "/admin/roles", ""},
+		{"GET", "/admin/users", ""},
+		{"GET", "/admin/users/42/sessions", ""},
+		{"POST", "/api-providers", `{}`},
+	} {
+		for _, role := range []string{"", "user", "unknown", "admin"} {
+			// Admin reads are covered by handler tests with a repository. For this
+			// middleware test, invalid mutation input proves access reaches validation.
+			if role == "admin" && route.method == "GET" {
+				continue
+			}
+			t.Run(route.method+route.path+role, func(t *testing.T) {
+				mux := http.NewServeMux()
+				config := huma.DefaultConfig("Test", "1")
+				config.CreateHooks = nil
+				api := humago.New(mux, config)
+				configureSessionAuth(api, authenticateFunc(func(context.Context, string) (models.Principal, error) { return models.Principal{Role: role}, nil }))
+				admin.RegisterRoutes(api, nil)
+				req := httptest.NewRequest(route.method, route.path, strings.NewReader(route.body))
+				req.Header.Set("Content-Type", "application/json")
+				if role != "" {
+					req.Header.Set("Authorization", "Bearer token")
+				}
+				res := httptest.NewRecorder()
+				mux.ServeHTTP(res, req)
+				want := 403
+				if role == "" {
+					want = 401
+				}
+				if role == "admin" {
+					want = 422
+				}
+				if res.Code != want {
+					t.Fatalf("want %d, got %d: %s", want, res.Code, res.Body.String())
 				}
 			})
 		}

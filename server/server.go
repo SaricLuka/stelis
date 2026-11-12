@@ -33,5 +33,5 @@ func Run(ctx context.Context) error {
 		return fmt.Errorf("initialize admin account: %w", err)
 	}
 
-	return httpserver.Run(ctx, settings.Server, Version(), services.auth, services.connections)
+	return httpserver.Run(ctx, settings.Server, Version(), services.auth, services.connections, repositories.admin)
 }

@@ -13,11 +13,12 @@ application defaults live in Go, and no YAML configuration is needed.
 go.mod                Single module shared by the backend and TUI
 internal/
   models/             Shared application entities, independent of backend and UI
-    auth.go           User, session, and authenticated principal models
+    auth.go           User, session, role, and authenticated principal models
     apiconnection.go  Connection and provider models
   contracts/          Shared JSON request and response data for backend and Go TUI
     auth.go           Login/registration credentials and login token response
     apiconnection.go  Connection settings and connection/provider response arrays
+    admin.go          Role changes, provider creation, and admin response arrays
     health.go         Backend health/version response
   envfile/            Optional .env loading that preserves environment overrides
   logging/            ECS JSON and text logger configuration
@@ -29,6 +30,7 @@ internal/
     bcrypt.go         Bcrypt hash validation for initial admin configuration
     connection.go     Connection name validation
     apitoken.go       API key byte limit and character validation
+    provider.go       Provider name and HTTP/HTTPS base URL rules
 cmd/
   server/main.go      Backend entry point and process lifecycle
 server/
@@ -44,6 +46,9 @@ server/
       service.go      Connection management and password-verified key encryption
       token.go        Password-based compact JWE encryption
       repository.go   PostgreSQL queries scoped to the authenticated owner
+    admin/            Admin-only account, session, role, and provider management
+      handler.go      Route registration, request/response adapters, and errors
+      repository.go   Account mutations and catalog persistence
     auth/             Registration, login, logout, and PostgreSQL persistence
       handler.go      HTTP routes, Huma wrappers, and request validation
       service.go      Registration, initial admin creation, password verification, and sessions
@@ -97,13 +102,14 @@ helpers with the feature that uses them.
 ## Shared models and API contracts
 
 `internal/models` owns application entities shared across features and the Go TUI:
-`User`, `Session`, `Principal`, `Connection`, and `Provider`. Database IDs and
+`User`, `Session`, `Principal`, `Role`, `Connection`, and `Provider`. Database IDs and
 timestamps remain on these models. Password hashes, session token hashes, and
 encrypted API tokens use `json:"-"` to exclude them from JSON and must also stay
 out of logs.
 
 `internal/contracts` owns JSON payload types: `Credentials`, `Token`,
-`ConnectionSettings`, `Connections`, `Providers`, and `Health`. Both the backend
+`ConnectionSettings`, `Connections`, `Providers`, `UserRole`, `ProviderSettings`,
+`Roles`, `Users`, `Sessions`, and `Health`. Both the backend
 and frontend import these definitions directly, without aliases in feature
 packages. For example, a Go frontend can decode `/api-connections` into
 `contracts.Connections` and submit `contracts.ConnectionSettings` when creating
@@ -318,7 +324,7 @@ changes to existing table definitions require migrations.
 ## API documentation
 
 API documentation at `/docs` groups endpoints using explicit OpenAPI tags:
-`Auth`, `API Connections`, `API Providers`, and `Health`. Go package names do not
+`Auth`, `API Connections`, `API Providers`, `Admin`, and `Health`. Go package names do not
 automatically define documentation groups.
 
 Tag every new endpoint at registration with `huma.OperationTags("Feature Name")`,
@@ -382,5 +388,47 @@ Setup seeds presets for [OpenAI](https://developers.openai.com/api/reference/ove
 [`scripts/setup-db.sql`](scripts/setup-db.sql). Rerun the setup command in
 [Running Stelis](docs/running.md) to add them to an existing database, preserving
 existing entries and administrator edits. Editing seed SQL alone does not update
-a running database. An admin-only endpoint to add providers is tracked in
-[TODO.md](TODO.md).
+a running database. Administrators can also add providers with
+`POST /api-providers`.
+
+
+## Administrator endpoints
+
+These endpoints appear under the `Admin` documentation tag with action summaries
+such as “Delete users by ID”. They require an admin bearer session. Missing or invalid sessions return
+HTTP 401; other roles return HTTP 403. IDs must be positive integers.
+
+| Method | Path | Body | Success |
+| --- | --- | --- | --- |
+| GET | `/admin/users` | None | 200, plain array of users |
+| GET | `/admin/users/{id}/sessions` | None | 200, plain array of this user's sessions |
+| DELETE | `/admin/users/{id}` | None | 204, no body |
+| PUT | `/admin/users/{id}/role` | `{"roleId":2}` | 204, no body |
+| DELETE | `/admin/sessions/{id}` | None | 204, no body |
+| GET | `/admin/roles` | None | 200, plain array of roles |
+| POST | `/api-providers` | `{"name":"Local AI","baseUrl":"http://localhost:8080/v1"}` | 201, one-item provider array |
+
+Role IDs come from `/admin/roles`, which includes ID, name, description, and
+timestamps for every database role. Changing a role affects the user's next
+request, including existing sessions. Revoking a session uses its database ID,
+never the raw bearer token, and immediately invalidates that session. Deleting a
+user also deletes their sessions and API connections through database cascades.
+Admins may target their own account or session; deleting themselves or changing
+their own role can remove their administrative access.
+
+Missing users or sessions return HTTP 404. Unknown roles and invalid request
+fields return HTTP 422. Provider names must be unique (HTTP 409 on conflict).
+Provider URLs must be absolute HTTP or HTTPS URLs with a host, without embedded
+credentials, query parameters, or fragments. Creation preserves existing catalog
+entries and makes the new provider available through `GET /api-providers`.
+Unexpected failures return a generic HTTP 500. No schema migration is needed.
+
+User and session lists are ordered by ID and return `[]` when empty.
+Session listing requires a positive user ID at `/admin/users/{id}/sessions`;
+there is no endpoint to list all users' sessions together. A user with no stored
+sessions or a nonexistent user ID returns `[]`. Users include
+`id`, `username`, `roleId`, `createdAt`, and `updatedAt`. Sessions include `id`,
+`userId`, `expiresAt`, `createdAt`, and `updatedAt`, including expired sessions
+that have not been deleted. Password hashes and token hashes are neither loaded
+by these queries nor included in JSON responses. Use the listed IDs to change
+roles, delete users, or revoke sessions.
