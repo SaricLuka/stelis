@@ -58,21 +58,17 @@ func (r *Repository) CreateUser(ctx context.Context, username, passwordHash, rol
 	return nil
 }
 
-func (r *Repository) CreateSession(ctx context.Context, session models.Session) error {
+func (r *Repository) CreateSession(ctx context.Context, session models.Session) (models.Session, error) {
 	const query = `
-		INSERT INTO public.sessions (user_id,
-		                             token_hash,
-		                             expires_at)
-		VALUES (@user_id,
-		        @token_hash,
-		        @expires_at)
+		INSERT INTO public.sessions (user_id, token_hash, expires_at)
+		VALUES (@user_id, @token_hash, @expires_at)
+		RETURNING id, created_at, updated_at
 	`
-	_, err := r.db.Exec(ctx, query, pgx.StructArgs(session))
+	err := r.db.QueryRow(ctx, query, pgx.StrictNamedArgs{"user_id": session.UserID, "token_hash": session.TokenHash, "expires_at": session.ExpiresAt}).Scan(&session.ID, &session.CreatedAt, &session.UpdatedAt)
 	if err != nil {
-		return serror.New("create session", err)
+		return models.Session{}, serror.New("create session", err)
 	}
-
-	return nil
+	return session, nil
 }
 
 func (r *Repository) GetSessionPrincipal(ctx context.Context, tokenHash []byte) (models.Principal, error) {

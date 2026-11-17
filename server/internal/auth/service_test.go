@@ -178,3 +178,109 @@ func TestRegisterUsesUserRole(t *testing.T) {
 		t.Fatal("registration did not hash the password")
 	}
 }
+
+func TestLogoutDisposesSessionCredentials(t *testing.T) {
+	for _, repoErr := range []error{nil, errors.New("database unavailable")} {
+		cleaned := int64(0)
+		service := &Service{repository: logoutRepository{deleteSession: func(context.Context, int64) error { return repoErr }}}
+		service.SetSessionCredentials(sessionCredentialHooks{lock: func(id int64) { cleaned = id }})
+		err := service.Logout(context.Background(), 7)
+		if !errors.Is(err, repoErr) {
+			t.Fatal("unexpected logout error")
+		}
+		if (cleaned == 7) != (repoErr == nil) {
+			t.Fatal("session credentials not disposed after successful logout")
+		}
+	}
+}
+
+type loginRepository struct {
+	authRepository
+	hash      string
+	created   models.Session
+	deleted   int64
+	createErr error
+}
+
+func (r *loginRepository) GetUserByUsername(context.Context, string) (models.User, error) {
+	return models.User{ID: 42, PasswordHash: r.hash}, nil
+}
+func (r *loginRepository) CreateSession(_ context.Context, session models.Session) (models.Session, error) {
+	session.ID = 7
+	r.created = session
+	return session, r.createErr
+}
+func (r *loginRepository) DeleteSession(_ context.Context, id int64) error {
+	r.deleted = id
+	return nil
+}
+
+func TestLoginUnlocksOnlyAfterPasswordVerification(t *testing.T) {
+	hash, err := bcrypt.GenerateFromPassword([]byte("Secret1!"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, password       string
+		createErr, unlockErr error
+	}{
+		{name: "success", password: "Secret1!"},
+		{name: "wrong password", password: "Wrong1!"},
+		{name: "session failure", password: "Secret1!", createErr: errors.New("database unavailable")},
+		{name: "unlock failure", password: "Secret1!", unlockErr: errors.New("credential lookup unavailable")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &loginRepository{hash: string(hash), createErr: tc.createErr}
+			s := &Service{repository: repo, sessionLifetime: 24 * time.Hour}
+			calls, cleaned := 0, int64(0)
+			s.SetSessionCredentials(sessionCredentialHooks{unlock: func(_ context.Context, p models.Principal, password string) error {
+				calls++
+				if p.SessionID != 7 || p.UserID != 42 || p.ExpiresAt != repo.created.ExpiresAt || password != "Secret1!" {
+					t.Fatal("wrong identity or password sent to unlock")
+				}
+				return tc.unlockErr
+			}, lock: func(id int64) { cleaned = id }})
+			token, err := s.Login(context.Background(), contracts.Credentials{Username: "alice", Password: tc.password})
+			if tc.name == "success" {
+				if err != nil || token.SessionToken == "" || calls != 1 {
+					t.Fatal("login did not unlock credentials", err)
+				}
+				expected := sha256.Sum256([]byte(token.SessionToken))
+				if !bytes.Equal(repo.created.TokenHash, expected[:]) {
+					t.Fatal("session token hash mismatch")
+				}
+				if lifetime := time.Until(repo.created.ExpiresAt); lifetime < 24*time.Hour-time.Second || lifetime > 24*time.Hour {
+					t.Fatal("incorrect login lifetime")
+				}
+			} else if err == nil || token.SessionToken != "" {
+				t.Fatal("failed login returned a session")
+			}
+			if tc.name == "wrong password" && (!errors.Is(err, ErrInvalidCredentials) || calls != 0 || repo.created.ID != 0) {
+				t.Fatal("invalid password created or unlocked session")
+			}
+			if tc.name == "session failure" && calls != 0 {
+				t.Fatal("failed session creation unlocked keys")
+			}
+			if tc.name == "unlock failure" && (calls != 1 || repo.deleted != 7 || cleaned != 7) {
+				t.Fatal("failed unlock left active session or cached credentials")
+			}
+		})
+	}
+}
+
+type sessionCredentialHooks struct {
+	unlock func(context.Context, models.Principal, string) error
+	lock   func(int64)
+}
+
+func (h sessionCredentialHooks) UnlockSession(ctx context.Context, p models.Principal, password string) error {
+	if h.unlock != nil {
+		return h.unlock(ctx, p, password)
+	}
+	return nil
+}
+func (h sessionCredentialHooks) LockSession(id int64) {
+	if h.lock != nil {
+		h.lock(id)
+	}
+}

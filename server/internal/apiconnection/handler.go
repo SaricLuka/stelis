@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/SaricLuka/stelis/internal/contracts"
+	"github.com/SaricLuka/stelis/internal/models"
 	"github.com/SaricLuka/stelis/internal/serror"
 	"github.com/SaricLuka/stelis/server/internal/auth"
 	"github.com/SaricLuka/stelis/server/internal/httpaccess"
@@ -32,12 +33,12 @@ type UpdateInput struct {
 	httpinput.Input[contracts.ConnectionSettings]
 }
 
-func currentUser(ctx context.Context) (int64, error) {
+func currentPrincipal(ctx context.Context) (models.Principal, error) {
 	principal, ok := auth.PrincipalFromContext(ctx)
 	if !ok {
-		return 0, huma.Error401Unauthorized("A valid session is required.")
+		return models.Principal{}, huma.Error401Unauthorized("A valid session is required.")
 	}
-	return principal.UserID, nil
+	return principal, nil
 }
 
 func responseError(err error) error {
@@ -58,7 +59,7 @@ func responseError(err error) error {
 
 func RegisterRoutes(api huma.API, service *Service) {
 	huma.Get(api, "/api-protocols", func(ctx context.Context, _ *struct{}) (*ProtocolsOutput, error) {
-		if _, err := currentUser(ctx); err != nil {
+		if _, err := currentPrincipal(ctx); err != nil {
 			return nil, err
 		}
 		protocols, err := service.ListProtocols(ctx)
@@ -71,7 +72,7 @@ func RegisterRoutes(api huma.API, service *Service) {
 	}, func(op *huma.Operation) { op.Summary = "List available AI API protocols" }, huma.OperationTags("API Protocols"), httpaccess.User)
 
 	huma.Get(api, "/api-providers", func(ctx context.Context, _ *struct{}) (*ProvidersOutput, error) {
-		if _, err := currentUser(ctx); err != nil {
+		if _, err := currentPrincipal(ctx); err != nil {
 			return nil, err
 		}
 		providers, err := service.ListProviders(ctx)
@@ -81,39 +82,39 @@ func RegisterRoutes(api huma.API, service *Service) {
 		output := &ProvidersOutput{}
 		output.Body = providers
 		return output, nil
-	}, huma.OperationTags("API Providers"), httpaccess.User)
+	}, func(op *huma.Operation) { op.Summary = "List API providers" }, huma.OperationTags("API Providers"), httpaccess.User)
 	huma.Get(api, "/api-connections", func(ctx context.Context, _ *struct{}) (*ConnectionsOutput, error) {
-		userID, err := currentUser(ctx)
+		principal, err := currentPrincipal(ctx)
 		if err != nil {
 			return nil, err
 		}
-		connections, err := service.List(ctx, userID)
+		connections, err := service.List(ctx, principal.UserID)
 		if err != nil {
 			return nil, responseError(err)
 		}
 		output := &ConnectionsOutput{}
 		output.Body = connections
 		return output, nil
-	}, huma.OperationTags("API Connections"), httpaccess.User)
+	}, func(op *huma.Operation) { op.Summary = "List your API connections" }, huma.OperationTags("API Connections"), httpaccess.User)
 	huma.Get(api, "/api-connections/{id}", func(ctx context.Context, input *ConnectionInput) (*ConnectionsOutput, error) {
-		userID, err := currentUser(ctx)
+		principal, err := currentPrincipal(ctx)
 		if err != nil {
 			return nil, err
 		}
-		connection, err := service.Get(ctx, userID, input.ID)
+		connection, err := service.Get(ctx, principal.UserID, input.ID)
 		if err != nil {
 			return nil, responseError(err)
 		}
 		output := &ConnectionsOutput{}
 		output.Body = contracts.Connections{connection}
 		return output, nil
-	}, huma.OperationTags("API Connections"), httpaccess.User)
+	}, func(op *huma.Operation) { op.Summary = "Get an API connection by ID" }, huma.OperationTags("API Connections"), httpaccess.User)
 	huma.Post(api, "/api-connections", func(ctx context.Context, input *httpinput.Input[contracts.ConnectionSettings]) (*ConnectionsOutput, error) {
-		userID, err := currentUser(ctx)
+		principal, err := currentPrincipal(ctx)
 		if err != nil {
 			return nil, err
 		}
-		connection, err := service.Create(ctx, userID, input.Body)
+		connection, err := service.Create(ctx, principal, input.Body)
 		if err != nil {
 			return nil, responseError(err)
 		}
@@ -121,29 +122,30 @@ func RegisterRoutes(api huma.API, service *Service) {
 		output.Body = contracts.Connections{connection}
 		return output, nil
 	}, func(operation *huma.Operation) {
+		operation.Summary = "Create an API connection"
 		operation.DefaultStatus = http.StatusCreated
 	}, huma.OperationTags("API Connections"), httpaccess.User)
 	huma.Put(api, "/api-connections/{id}", func(ctx context.Context, input *UpdateInput) (*ConnectionsOutput, error) {
-		userID, err := currentUser(ctx)
+		principal, err := currentPrincipal(ctx)
 		if err != nil {
 			return nil, err
 		}
-		connection, err := service.Update(ctx, userID, input.ID, input.Body)
+		connection, err := service.Update(ctx, principal, input.ID, input.Body)
 		if err != nil {
 			return nil, responseError(err)
 		}
 		output := &ConnectionsOutput{}
 		output.Body = contracts.Connections{connection}
 		return output, nil
-	}, huma.OperationTags("API Connections"), httpaccess.User)
+	}, func(op *huma.Operation) { op.Summary = "Update an API connection by ID" }, huma.OperationTags("API Connections"), httpaccess.User)
 	huma.Delete(api, "/api-connections/{id}", func(ctx context.Context, input *ConnectionInput) (*struct{}, error) {
-		userID, err := currentUser(ctx)
+		principal, err := currentPrincipal(ctx)
 		if err != nil {
 			return nil, err
 		}
-		if err := service.Delete(ctx, userID, input.ID); err != nil {
+		if err := service.Delete(ctx, principal.UserID, input.ID); err != nil {
 			return nil, responseError(err)
 		}
 		return nil, nil
-	}, huma.OperationTags("API Connections"), httpaccess.User)
+	}, func(op *huma.Operation) { op.Summary = "Delete an API connection by ID" }, huma.OperationTags("API Connections"), httpaccess.User)
 }

@@ -12,6 +12,7 @@ import (
 
 	"github.com/SaricLuka/stelis/internal/contracts"
 	"github.com/SaricLuka/stelis/internal/envfile"
+	"github.com/SaricLuka/stelis/internal/models"
 	"github.com/SaricLuka/stelis/server/internal/auth"
 	"github.com/SaricLuka/stelis/server/internal/config"
 	"github.com/go-jose/go-jose/v4"
@@ -51,8 +52,10 @@ func TestPostgresConnectionLifecycle(t *testing.T) {
 		t.Fatal("initialize at least two provider presets before running this test")
 	}
 	authRepository := auth.NewRepository(db)
-	authService := auth.NewService(authRepository, time.Hour)
+	authService := auth.NewService(authRepository, 24*time.Hour)
 	service := NewService(repository, authService)
+	defer service.Close()
+	authService.SetSessionCredentials(service)
 	username, password := "crud_"+uuid.NewString()[:20], "Database1!"
 	if err := authService.Register(ctx, contracts.Credentials{Username: username, Password: password}); err != nil {
 		t.Fatal(err)
@@ -71,14 +74,26 @@ func TestPostgresConnectionLifecycle(t *testing.T) {
 	if user.CreatedAt.IsZero() || user.UpdatedAt.IsZero() {
 		t.Fatal("user timestamps missing")
 	}
+	login, err := authService.Login(ctx, contracts.Credentials{Username: username, Password: password})
+	if err != nil {
+		t.Fatal(err)
+	}
+	principal, err := authService.Authenticate(ctx, login.SessionToken)
+	if err != nil {
+		t.Fatal(err)
+	}
 	key := "sk-integration-test-key"
 	settingsInput := contracts.ConnectionSettings{Name: "Integration", ProviderID: providers[0].ID, Token: &key, Password: password}
-	connection, err := service.Create(ctx, user.ID, settingsInput)
+	connection, err := service.Create(ctx, principal, settingsInput)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !connection.HasToken || connection.TokenEncrypted != nil || connection.CreatedAt.IsZero() || connection.UpdatedAt.IsZero() {
 		t.Fatal("incorrect connection metadata or exposed stored credential")
+	}
+	resolved, err := service.Resolve(ctx, principal, connection.ID)
+	if err != nil || resolved.Token != key {
+		t.Fatal("new connection key was not loaded into the current session", err)
 	}
 	var originalCiphertext string
 	if err := db.QueryRow(ctx, `SELECT token_encrypted FROM public.api WHERE id = $1`, connection.ID).Scan(&originalCiphertext); err != nil {
@@ -97,10 +112,10 @@ func TestPostgresConnectionLifecycle(t *testing.T) {
 	}
 	settingsInput.Token, settingsInput.Password = nil, ""
 	settingsInput.Name = "Renamed"
-	if _, err := service.Update(ctx, user.ID+1, connection.ID, settingsInput); !errors.Is(err, ErrNotFound) {
+	if _, err := service.Update(ctx, models.Principal{UserID: user.ID + 1}, connection.ID, settingsInput); !errors.Is(err, ErrNotFound) {
 		t.Fatal("another owner could update connection")
 	}
-	connection, err = service.Update(ctx, user.ID, connection.ID, settingsInput)
+	connection, err = service.Update(ctx, principal, connection.ID, settingsInput)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,9 +131,13 @@ func TestPostgresConnectionLifecycle(t *testing.T) {
 	}
 	replacementKey := "replacement-key"
 	settingsInput.Token, settingsInput.Password = &replacementKey, password
-	connection, err = service.Update(ctx, user.ID, connection.ID, settingsInput)
+	connection, err = service.Update(ctx, principal, connection.ID, settingsInput)
 	if err != nil {
 		t.Fatal(err)
+	}
+	resolved, err = service.Resolve(ctx, principal, connection.ID)
+	if err != nil || resolved.Token != replacementKey {
+		t.Fatal("replacement key was not loaded into the current session", err)
 	}
 	var replacementCiphertext string
 	if err := db.QueryRow(ctx, `SELECT token_encrypted FROM public.api WHERE id = $1`, connection.ID).Scan(&replacementCiphertext); err != nil {
@@ -134,7 +153,7 @@ func TestPostgresConnectionLifecycle(t *testing.T) {
 	}
 	settingsInput.Token, settingsInput.Password = nil, ""
 	settingsInput.ProviderID = providers[1].ID
-	connection, err = service.Update(ctx, user.ID, connection.ID, settingsInput)
+	connection, err = service.Update(ctx, principal, connection.ID, settingsInput)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,20 +162,20 @@ func TestPostgresConnectionLifecycle(t *testing.T) {
 	}
 	// Replace then explicitly remove the key on the same provider.
 	settingsInput.Token, settingsInput.Password = &key, password
-	if _, err := service.Update(ctx, user.ID, connection.ID, settingsInput); err != nil {
+	if _, err := service.Update(ctx, principal, connection.ID, settingsInput); err != nil {
 		t.Fatal(err)
 	}
 	empty := ""
 	settingsInput.Token, settingsInput.Password = &empty, ""
-	connection, err = service.Update(ctx, user.ID, connection.ID, settingsInput)
+	connection, err = service.Update(ctx, principal, connection.ID, settingsInput)
 	if err != nil || connection.HasToken {
 		t.Fatal("key removal failed")
 	}
 	settingsInput.ProviderID = 9223372036854775807
-	if _, err := service.Create(ctx, user.ID, settingsInput); !errors.Is(err, ErrProviderNotFound) {
+	if _, err := service.Create(ctx, principal, settingsInput); !errors.Is(err, ErrProviderNotFound) {
 		t.Fatalf("expected unknown provider, got %v", err)
 	}
-	if _, err := service.Update(ctx, user.ID, connection.ID, settingsInput); !errors.Is(err, ErrProviderNotFound) {
+	if _, err := service.Update(ctx, principal, connection.ID, settingsInput); !errors.Is(err, ErrProviderNotFound) {
 		t.Fatalf("expected unknown provider on update, got %v", err)
 	}
 	if err := service.Delete(ctx, user.ID+1, connection.ID); !errors.Is(err, ErrNotFound) {
@@ -165,6 +184,28 @@ func TestPostgresConnectionLifecycle(t *testing.T) {
 	connections, err := service.List(ctx, user.ID)
 	if err != nil || len(connections) != 1 {
 		t.Fatal("connection list incorrect")
+	}
+	settingsInput.ProviderID = providers[0].ID
+	settingsInput.Token, settingsInput.Password = &key, password
+	if _, err := service.Update(ctx, principal, connection.ID, settingsInput); err != nil {
+		t.Fatal(err)
+	}
+	secondLogin, err := authService.Login(ctx, contracts.Credentials{Username: username, Password: password})
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondPrincipal, err := authService.Authenticate(ctx, secondLogin.SessionToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if value, err := service.Resolve(ctx, secondPrincipal, connection.ID); err != nil || value.Token != key {
+		t.Fatal("login did not load saved keys", err)
+	}
+	if err := authService.Logout(ctx, secondPrincipal.SessionID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Resolve(ctx, secondPrincipal, connection.ID); !errors.Is(err, ErrLoginRequired) {
+		t.Fatal("logout retained keys")
 	}
 	if err := service.Delete(ctx, user.ID, connection.ID); err != nil {
 		t.Fatal(err)

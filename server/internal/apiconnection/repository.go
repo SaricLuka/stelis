@@ -162,6 +162,28 @@ func (r *Repository) ListProviders(ctx context.Context) ([]models.Provider, erro
 	return providers, nil
 }
 
+func (r *Repository) Credential(ctx context.Context, userID, id int64) (RuntimeConnection, error) {
+	const query = `
+		SELECT protocol.name,
+		       p.base_url,
+		       COALESCE(a.token_encrypted, '')
+		FROM public.api a
+		JOIN public.api_provider p ON p.id = a.api_provider_id
+		JOIN public.api_protocol protocol ON protocol.id = p.api_protocol_id
+		WHERE a.user_id = $1
+		  AND a.id = $2
+	`
+	var result RuntimeConnection
+	err := r.db.QueryRow(ctx, query, userID, id).Scan(&result.Protocol, &result.BaseURL, &result.Ciphertext)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return RuntimeConnection{}, ErrNotFound
+	}
+	if err != nil {
+		return RuntimeConnection{}, serror.New("read runtime connection", err)
+	}
+	return result, nil
+}
+
 func (r *Repository) ListProtocols(ctx context.Context) ([]models.Protocol, error) {
 	const query = `
 		SELECT id,

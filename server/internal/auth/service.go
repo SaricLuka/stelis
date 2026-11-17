@@ -20,13 +20,19 @@ var ErrInvalidSession = errors.New("invalid or expired session")
 type Service struct {
 	repository      authRepository
 	sessionLifetime time.Duration
+	credentials     sessionCredentials
+}
+
+type sessionCredentials interface {
+	UnlockSession(context.Context, models.Principal, string) error
+	LockSession(int64)
 }
 
 type authRepository interface {
 	GetUserByUsername(context.Context, string) (models.User, error)
 	GetPasswordHash(context.Context, int64) (string, error)
 	CreateUser(context.Context, string, string, string) error
-	CreateSession(context.Context, models.Session) error
+	CreateSession(context.Context, models.Session) (models.Session, error)
 	GetSessionPrincipal(context.Context, []byte) (models.Principal, error)
 	DeleteSession(context.Context, int64) error
 }
@@ -40,9 +46,25 @@ func (s *Service) Login(ctx context.Context, credentials contracts.Credentials) 
 	if err != nil {
 		return contracts.Token{}, err
 	}
-	sessionToken, err := s.createSession(ctx, user.ID)
+	session := models.Session{UserID: user.ID, ExpiresAt: time.Now().Add(s.sessionLifetime)}
+	sessionToken, tokenHash := generateToken()
+	session.TokenHash = tokenHash
+	session, err = s.repository.CreateSession(ctx, session)
 	if err != nil {
 		return contracts.Token{}, err
+	}
+	if s.credentials != nil {
+		principal := models.Principal{UserID: user.ID, SessionID: session.ID, ExpiresAt: session.ExpiresAt}
+		if err := s.credentials.UnlockSession(ctx, principal, credentials.Password); err != nil {
+			s.credentials.LockSession(session.ID)
+			cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			cleanupErr := s.repository.DeleteSession(cleanupCtx, session.ID)
+			cancel()
+			if cleanupErr != nil {
+				serror.Log(cleanupErr)
+			}
+			return contracts.Token{}, err
+		}
 	}
 	return contracts.Token{SessionToken: sessionToken}, nil
 }
@@ -57,7 +79,13 @@ func (s *Service) Register(ctx context.Context, credentials contracts.Credential
 }
 
 func (s *Service) Logout(ctx context.Context, sessionID int64) error {
-	return s.repository.DeleteSession(ctx, sessionID)
+	if err := s.repository.DeleteSession(ctx, sessionID); err != nil {
+		return err
+	}
+	if s.credentials != nil {
+		s.credentials.LockSession(sessionID)
+	}
+	return nil
 }
 
 func (s *Service) Authenticate(ctx context.Context, sessionToken string) (models.Principal, error) {
@@ -91,20 +119,6 @@ func (s *Service) validateCredentials(ctx context.Context, credentials contracts
 		return models.User{}, serror.New("verify password", err)
 	}
 	return user, nil
-}
-
-func (s *Service) createSession(ctx context.Context, userID int64) (sessionToken string, err error) {
-	session := models.Session{
-		UserID:    userID,
-		ExpiresAt: time.Now().Add(s.sessionLifetime),
-	}
-	sessionToken, session.TokenHash = generateToken()
-
-	err = s.repository.CreateSession(ctx, session)
-	if err != nil {
-		return "", err
-	}
-	return sessionToken, nil
 }
 
 // VerifyPassword confirms the authenticated user's password before encrypting a key.
@@ -146,3 +160,6 @@ func (s *Service) EnsureAdmin(ctx context.Context, username, passwordHash string
 	}
 	return err
 }
+
+// SetSessionCredentials wires login/logout key handling during startup.
+func (s *Service) SetSessionCredentials(credentials sessionCredentials) { s.credentials = credentials }

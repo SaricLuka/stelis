@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SaricLuka/stelis/internal/models"
 	"github.com/SaricLuka/stelis/server/internal/auth"
@@ -39,6 +40,9 @@ func (r *testRepository) Create(_ context.Context, connection models.Connection)
 
 func (r *testRepository) Update(_ context.Context, connection models.Connection, replaceToken bool) (models.Connection, error) {
 	r.replaceToken = replaceToken
+	if !replaceToken && connection.ProviderID == r.connection.ProviderID {
+		connection.TokenEncrypted = r.connection.TokenEncrypted
+	}
 	return r.result(connection)
 }
 
@@ -118,10 +122,12 @@ func TestConnectionAPI(t *testing.T) {
 				}
 				return test.passwordErr
 			})
-			RegisterRoutes(humago.New(mux, config), &Service{repository: repository, passwords: verifier})
+			service := &Service{repository: repository, passwords: verifier}
+			defer service.Close()
+			RegisterRoutes(humago.New(mux, config), service)
 			request := httptest.NewRequest(test.method, test.path, strings.NewReader(test.body))
 			request.Header.Set("Content-Type", "application/json")
-			request = request.WithContext(auth.WithPrincipal(request.Context(), models.Principal{UserID: 42, Role: "user"}))
+			request = request.WithContext(auth.WithPrincipal(request.Context(), models.Principal{UserID: 42, SessionID: 7, Role: "user", ExpiresAt: time.Now().Add(24 * time.Hour)}))
 			response := httptest.NewRecorder()
 			mux.ServeHTTP(response, request)
 			if response.Code != test.status {
@@ -157,6 +163,16 @@ func TestConnectionAPI(t *testing.T) {
 			}
 			if test.name == "create with key" || test.name == "replace key" {
 				encrypted := repository.connection.TokenEncrypted
+				service.credentials.mu.Lock()
+				session := service.credentials.sessions[7]
+				var cached string
+				if session != nil {
+					cached = string(session.keys[12].token)
+				}
+				service.credentials.mu.Unlock()
+				if cached != "sk-test-secret" {
+					t.Fatal("saved key not available in request session")
+				}
 				if encrypted == nil || *encrypted == "sk-test-secret" {
 					t.Fatal("repository did not receive an encrypted key")
 				}
@@ -180,6 +196,11 @@ type passwordVerifierFunc func(context.Context, int64, string) error
 
 func (f passwordVerifierFunc) VerifyPassword(ctx context.Context, userID int64, password string) error {
 	return f(ctx, userID, password)
+}
+
+func (r *testRepository) Credential(_ context.Context, userID, id int64) (RuntimeConnection, error) {
+	r.userID, r.id = userID, id
+	return RuntimeConnection{}, r.err
 }
 
 func (r *testRepository) ListProtocols(context.Context) ([]models.Protocol, error) {

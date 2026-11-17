@@ -23,11 +23,13 @@ type connectionRepository interface {
 	Delete(context.Context, int64, int64) error
 	ListProviders(context.Context) ([]models.Provider, error)
 	ListProtocols(context.Context) ([]models.Protocol, error)
+	Credential(context.Context, int64, int64) (RuntimeConnection, error)
 }
 
 type Service struct {
-	repository connectionRepository
-	passwords  passwordVerifier
+	repository  connectionRepository
+	passwords   passwordVerifier
+	credentials credentialCache
 }
 
 type passwordVerifier interface {
@@ -46,21 +48,33 @@ func (s *Service) Get(ctx context.Context, userID, id int64) (models.Connection,
 	return s.repository.Get(ctx, userID, id)
 }
 
-func (s *Service) Create(ctx context.Context, userID int64, settings contracts.ConnectionSettings) (models.Connection, error) {
-	connection, err := s.prepareConnection(ctx, userID, settings)
+func (s *Service) Create(ctx context.Context, principal models.Principal, settings contracts.ConnectionSettings) (models.Connection, error) {
+	connection, err := s.prepareConnection(ctx, principal.UserID, settings)
 	if err != nil {
 		return models.Connection{}, err
 	}
-	return s.repository.Create(ctx, connection)
+	saved, err := s.repository.Create(ctx, connection)
+	if err == nil && connection.TokenEncrypted != nil {
+		s.setSessionKey(principal, saved.ID, *settings.Token, connection.TokenEncrypted)
+	}
+	return saved, err
 }
 
-func (s *Service) Update(ctx context.Context, userID, id int64, settings contracts.ConnectionSettings) (models.Connection, error) {
-	connection, err := s.prepareConnection(ctx, userID, settings)
+func (s *Service) Update(ctx context.Context, principal models.Principal, id int64, settings contracts.ConnectionSettings) (models.Connection, error) {
+	connection, err := s.prepareConnection(ctx, principal.UserID, settings)
 	if err != nil {
 		return models.Connection{}, err
 	}
 	connection.ID = id
-	return s.repository.Update(ctx, connection, settings.Token != nil)
+	saved, err := s.repository.Update(ctx, connection, settings.Token != nil)
+	if err == nil && (settings.Token != nil || !saved.HasToken) {
+		token := ""
+		if settings.Token != nil {
+			token = *settings.Token
+		}
+		s.setSessionKey(principal, saved.ID, token, connection.TokenEncrypted)
+	}
+	return saved, err
 }
 
 func (s *Service) prepareConnection(ctx context.Context, userID int64, settings contracts.ConnectionSettings) (models.Connection, error) {

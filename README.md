@@ -44,7 +44,8 @@ server/
     apiconnection/    User-owned AI API connection settings and provider catalog
       handler.go      Authenticated CRUD and provider catalog HTTP endpoints
       service.go      Connection management and password-verified key encryption
-      token.go        Password-based compact JWE encryption
+      token.go        Password-based compact JWE encryption/decryption
+      session.go      Login-scoped API keys and credential cleanup
       repository.go   PostgreSQL queries scoped to the authenticated owner
     admin/            Admin-only account, session, role, and provider management
       handler.go      Route registration, request/response adapters, and errors
@@ -299,11 +300,10 @@ current user's bcrypt hash before encryption, then only ciphertext reaches the
 connection repository. Query tracing excludes arguments and raw errors, which
 can otherwise expose credential values or rejected row contents.
 
-Credential unlocking for AI requests and password changes are not implemented.
-Future decryption must allow only this algorithm/KDF profile and validate its
-settings before deriving a key. Password changes will require re-encrypting
-stored keys; forgotten-password resets cannot recover them without a separate
-recovery mechanism. See the remaining tasks in [TODO.md](TODO.md).
+Login decrypts all saved API keys into memory for that session. Logout, session
+expiry, and server shutdown clear them. Adding or replacing a key also makes it
+available immediately to the session that saved it, without retaining passwords.
+Password changes and key re-encryption remain tracked in TODO.
 
 `scripts/setup-db.sql` initializes the current schema in a fresh database; it does not upgrade older schemas.
 

@@ -13,8 +13,10 @@ type services struct {
 
 func newServices(repos repositories, settings config.Config) services {
 	authService := auth.NewService(repos.auth, settings.Auth.SessionLifetime)
+	connections := apiconnection.NewService(repos.connections, authService)
+	authService.SetSessionCredentials(connections)
 	return services{
 		auth:        authService,
-		connections: apiconnection.NewService(repos.connections, authService),
+		connections: connections,
 	}
 }

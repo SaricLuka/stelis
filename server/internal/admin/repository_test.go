@@ -268,6 +268,10 @@ func TestPostgresAdminLifecycle(t *testing.T) {
 	if !found {
 		t.Fatal("new provider missing from catalog")
 	}
+	runtime, err := connections.Credential(ctx, user.ID, connectionID)
+	if err != nil || runtime.Protocol != "anthropic" {
+		t.Fatal("runtime protocol name not resolved from FK", err)
+	}
 	token, err = authService.Login(ctx, credentials)
 	if err != nil {
 		t.Fatal(err)

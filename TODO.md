@@ -13,7 +13,8 @@
 
 - [x] Encrypt API keys with a verified account password and exclude them from logs/responses.
 - [ ] Mask API keys in the UI.
-- [ ] Add credential unlocking for AI requests and re-encryption for password changes.
+- [x] Load AI API keys on login and after saving them in the current session; clear them on logout or session expiry (24 hours by default).
+- [ ] Re-encrypt API keys when changing account passwords.
 - [ ] Add AI timeouts, cancellation, rate limits, and message-size limits.
 - [ ] Create, reopen, and delete chats with ownership checks.
 - [ ] Show messages, replies, loading states, and errors.

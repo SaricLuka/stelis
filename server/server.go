@@ -24,6 +24,7 @@ func Run(ctx context.Context) error {
 
 	repositories := newRepositories(db)
 	services := newServices(repositories, settings)
+	defer services.connections.Close()
 
 	// Bound startup database work before opening the HTTP listener.
 	startupCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
