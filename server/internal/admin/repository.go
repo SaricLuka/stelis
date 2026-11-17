@@ -35,17 +35,30 @@ func mutationResult(result pgconn.CommandTag, err error, operation string) error
 }
 
 func (r *Repository) DeleteUser(ctx context.Context, id int64) error {
-	result, err := r.db.Exec(ctx, `DELETE FROM public.users WHERE id = $1`, id)
+	const query = `
+		DELETE FROM public.users
+		WHERE id = $1
+	`
+	result, err := r.db.Exec(ctx, query, id)
 	return mutationResult(result, err, "delete user")
 }
 
 func (r *Repository) DeleteSession(ctx context.Context, id int64) error {
-	result, err := r.db.Exec(ctx, `DELETE FROM public.sessions WHERE id = $1`, id)
+	const query = `
+		DELETE FROM public.sessions
+		WHERE id = $1
+	`
+	result, err := r.db.Exec(ctx, query, id)
 	return mutationResult(result, err, "revoke session")
 }
 
 func (r *Repository) ChangeRole(ctx context.Context, userID, roleID int64) error {
-	result, err := r.db.Exec(ctx, `UPDATE public.users SET role_id = $2 WHERE id = $1`, userID, roleID)
+	const query = `
+		UPDATE public.users
+		SET role_id = $2
+		WHERE id = $1
+	`
+	result, err := r.db.Exec(ctx, query, userID, roleID)
 	var databaseError *pgconn.PgError
 	if errors.As(err, &databaseError) && databaseError.Code == "23503" && databaseError.ConstraintName == "users_role_id_fkey" {
 		return ErrRoleNotFound
@@ -54,7 +67,16 @@ func (r *Repository) ChangeRole(ctx context.Context, userID, roleID int64) error
 }
 
 func (r *Repository) ListRoles(ctx context.Context) (contracts.Roles, error) {
-	rows, err := r.db.Query(ctx, `SELECT id, name, description, created_at, updated_at FROM public.role ORDER BY id`)
+	const query = `
+		SELECT id,
+		       name,
+		       description,
+		       created_at,
+		       updated_at
+		FROM public.role
+		ORDER BY id
+	`
+	rows, err := r.db.Query(ctx, query)
 	if err != nil {
 		return nil, serror.New("list roles", err)
 	}
@@ -97,7 +119,16 @@ func (r *Repository) CreateProvider(ctx context.Context, settings contracts.Prov
 
 // ListUsers never loads password hashes into account listings.
 func (r *Repository) ListUsers(ctx context.Context) (contracts.Users, error) {
-	rows, err := r.db.Query(ctx, `SELECT id, username, role_id, created_at, updated_at FROM public.users ORDER BY id`)
+	const query = `
+		SELECT id,
+		       username,
+		       role_id,
+		       created_at,
+		       updated_at
+		FROM public.users
+		ORDER BY id
+	`
+	rows, err := r.db.Query(ctx, query)
 	if err != nil {
 		return nil, serror.New("list users", err)
 	}
@@ -115,7 +146,17 @@ func (r *Repository) ListUsers(ctx context.Context) (contracts.Users, error) {
 // ListSessions lists only the given user's sessions, including expired sessions,
 // without loading token hashes.
 func (r *Repository) ListSessions(ctx context.Context, userID int64) (contracts.Sessions, error) {
-	rows, err := r.db.Query(ctx, `SELECT id, user_id, expires_at, created_at, updated_at FROM public.sessions WHERE user_id = $1 ORDER BY id`, userID)
+	const query = `
+		SELECT id,
+		       user_id,
+		       expires_at,
+		       created_at,
+		       updated_at
+		FROM public.sessions
+		WHERE user_id = $1
+		ORDER BY id
+	`
+	rows, err := r.db.Query(ctx, query, userID)
 	if err != nil {
 		return nil, serror.New("list sessions", err)
 	}

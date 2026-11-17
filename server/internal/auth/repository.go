@@ -21,14 +21,14 @@ func NewRepository(db *pgxpool.Pool) *Repository {
 
 func (r *Repository) GetUserByUsername(ctx context.Context, username string) (models.User, error) {
 	const query = `
-        SELECT id,
-               username,
-               password_hash,
-               role_id,
-               created_at,
-               updated_at
-        FROM public.users
-        WHERE username = @username
+		SELECT id,
+		       username,
+		       password_hash,
+		       role_id,
+		       created_at,
+		       updated_at
+		FROM public.users
+		WHERE username = @username
 	`
 
 	return scanUser(r.db.QueryRow(ctx, query, pgx.StrictNamedArgs{"username": username}))
@@ -36,12 +36,12 @@ func (r *Repository) GetUserByUsername(ctx context.Context, username string) (mo
 
 func (r *Repository) CreateUser(ctx context.Context, username, passwordHash, roleName string) error {
 	const query = `
-		INSERT INTO public.users (username,
-		                          password_hash,
-		                          role_id)
-		VALUES (@username,
-		        @password_hash,
-		        (SELECT id FROM public.role WHERE name = @role_name))
+		INSERT INTO public.users (username, password_hash, role_id)
+		VALUES (
+		    @username,
+		    @password_hash,
+		    (SELECT id FROM public.role WHERE name = @role_name)
+		)
 	`
 	_, err := r.db.Exec(ctx, query, pgx.StrictNamedArgs{
 		"username":      username,
@@ -73,7 +73,10 @@ func (r *Repository) CreateSession(ctx context.Context, session models.Session) 
 
 func (r *Repository) GetSessionPrincipal(ctx context.Context, tokenHash []byte) (models.Principal, error) {
 	const query = `
-		SELECT s.id, s.user_id, r.name, s.expires_at
+		SELECT s.id,
+		       s.user_id,
+		       r.name,
+		       s.expires_at
 		FROM public.sessions s
 		JOIN public.users u ON u.id = s.user_id
 		JOIN public.role r ON r.id = u.role_id
@@ -96,7 +99,11 @@ func (r *Repository) DeleteSession(ctx context.Context, sessionID int64) error {
 
 // GetPasswordHash retrieves only the verifier needed for a sensitive operation.
 func (r *Repository) GetPasswordHash(ctx context.Context, userID int64) (string, error) {
-	const query = `SELECT password_hash FROM public.users WHERE id = @user_id`
+	const query = `
+		SELECT password_hash
+		FROM public.users
+		WHERE id = @user_id
+	`
 	return scanPasswordHash(r.db.QueryRow(ctx, query, pgx.StrictNamedArgs{"user_id": userID}))
 }
 

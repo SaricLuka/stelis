@@ -48,11 +48,11 @@ func scanConnection(row pgx.Row) (models.Connection, error) {
 
 func (r *Repository) List(ctx context.Context, userID int64) ([]models.Connection, error) {
 	const query = `
-  SELECT ` + connectionColumns + `
-  FROM public.api
-  WHERE user_id = @user_id
-  ORDER BY id
- `
+		SELECT ` + connectionColumns + `
+		FROM public.api
+		WHERE user_id = @user_id
+		ORDER BY id
+	`
 	rows, err := r.db.Query(ctx, query, pgx.StrictNamedArgs{"user_id": userID})
 	if err != nil {
 		return nil, serror.New("list API connections", err)
@@ -74,10 +74,11 @@ func (r *Repository) List(ctx context.Context, userID int64) ([]models.Connectio
 
 func (r *Repository) Get(ctx context.Context, userID, id int64) (models.Connection, error) {
 	const query = `
-  SELECT ` + connectionColumns + `
-  FROM public.api
-  WHERE user_id = @user_id AND id = @id
- `
+		SELECT ` + connectionColumns + `
+		FROM public.api
+		WHERE user_id = @user_id
+		  AND id = @id
+	`
 	return scanConnection(r.db.QueryRow(ctx, query, pgx.StrictNamedArgs{
 		"user_id": userID,
 		"id":      id,
@@ -86,9 +87,9 @@ func (r *Repository) Get(ctx context.Context, userID, id int64) (models.Connecti
 
 func (r *Repository) Create(ctx context.Context, connection models.Connection) (models.Connection, error) {
 	const query = `
-  INSERT INTO public.api (user_id, api_provider_id, name, token_encrypted)
-  VALUES (@user_id, @provider_id, @name, @token_encrypted)
-  RETURNING ` + connectionColumns
+		INSERT INTO public.api (user_id, api_provider_id, name, token_encrypted)
+		VALUES (@user_id, @provider_id, @name, @token_encrypted)
+		RETURNING ` + connectionColumns
 	return scanConnection(r.db.QueryRow(ctx, query, pgx.StrictNamedArgs{
 		"user_id":         connection.UserID,
 		"provider_id":     connection.ProviderID,
@@ -99,16 +100,17 @@ func (r *Repository) Create(ctx context.Context, connection models.Connection) (
 
 func (r *Repository) Update(ctx context.Context, connection models.Connection, replaceToken bool) (models.Connection, error) {
 	const query = `
-  UPDATE public.api
-  SET name = @name,
-      token_encrypted = CASE
-       WHEN @replace_token THEN @token_encrypted
-       WHEN api_provider_id <> @provider_id THEN NULL
-       ELSE token_encrypted
-      END,
-      api_provider_id = @provider_id
-  WHERE user_id = @user_id AND id = @id
-  RETURNING ` + connectionColumns
+		UPDATE public.api
+		SET name = @name,
+		    token_encrypted = CASE
+		        WHEN @replace_token THEN @token_encrypted
+		        WHEN api_provider_id <> @provider_id THEN NULL
+		        ELSE token_encrypted
+		    END,
+		    api_provider_id = @provider_id
+		WHERE user_id = @user_id
+		  AND id = @id
+		RETURNING ` + connectionColumns
 	return scanConnection(r.db.QueryRow(ctx, query, pgx.StrictNamedArgs{
 		"user_id":         connection.UserID,
 		"id":              connection.ID,
@@ -121,9 +123,10 @@ func (r *Repository) Update(ctx context.Context, connection models.Connection, r
 
 func (r *Repository) Delete(ctx context.Context, userID, id int64) error {
 	const query = `
-  DELETE FROM public.api
-  WHERE user_id = @user_id AND id = @id
- `
+		DELETE FROM public.api
+		WHERE user_id = @user_id
+		  AND id = @id
+	`
 	result, err := r.db.Exec(ctx, query, pgx.StrictNamedArgs{
 		"user_id": userID,
 		"id":      id,
@@ -139,10 +142,15 @@ func (r *Repository) Delete(ctx context.Context, userID, id int64) error {
 
 func (r *Repository) ListProviders(ctx context.Context) ([]models.Provider, error) {
 	const query = `
-  SELECT id, name, base_url, api_protocol_id, created_at, updated_at
-  FROM public.api_provider
-  ORDER BY id
- `
+		SELECT id,
+		       name,
+		       base_url,
+		       api_protocol_id,
+		       created_at,
+		       updated_at
+		FROM public.api_provider
+		ORDER BY id
+	`
 	rows, err := r.db.Query(ctx, query)
 	if err != nil {
 		return nil, serror.New("list API providers", err)
