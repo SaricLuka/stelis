@@ -99,7 +99,7 @@ func TestPublicRoutesAndLogoutProtection(t *testing.T) {
 	config.CreateHooks = nil
 	api := humago.New(mux, config)
 	// A nil service proves these requests never access session authentication.
-	registerRoutes(api, "test", nil, nil, nil)
+	registerRoutes(api, "test", nil, nil, nil, nil)
 	for _, test := range []struct {
 		method, path, body string
 		status             int
@@ -115,6 +115,12 @@ func TestPublicRoutesAndLogoutProtection(t *testing.T) {
 		{"GET", "/api-connections/1", "", 401},
 		{"PUT", "/api-connections/1", `{}`, 401},
 		{"DELETE", "/api-connections/1", "", 401},
+		{"GET", "/chats/connections/1/models", "", 401},
+		{"GET", "/chats", "", 401},
+		{"POST", "/chats", `{}`, 401},
+		{"DELETE", "/chats/1", "", 401},
+		{"GET", "/chats/1/messages", "", 401},
+		{"POST", "/chats/1/messages", `{}`, 401},
 	} {
 		t.Run(test.path, func(t *testing.T) {
 			request := httptest.NewRequest(test.method, test.path, strings.NewReader(test.body))
@@ -125,6 +131,9 @@ func TestPublicRoutesAndLogoutProtection(t *testing.T) {
 				t.Fatalf("expected %d, got %d: %s", test.status, response.Code, response.Body.String())
 			}
 		})
+	}
+	if _, exists := api.OpenAPI().Paths["/chats/connections/{id}/unlock"]; exists {
+		t.Fatal("standalone unlock route should not be registered")
 	}
 	if api.OpenAPI().Components.SecuritySchemes["session"].Scheme != "bearer" {
 		t.Error("missing OpenAPI bearer scheme")

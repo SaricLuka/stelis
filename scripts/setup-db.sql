@@ -143,7 +143,8 @@ CREATE TABLE IF NOT EXISTS public.api (
     name text NOT NULL CHECK (btrim(name) <> ''),
     token_encrypted text CHECK (btrim(token_encrypted) <> ''),
     created_at timestamptz NOT NULL DEFAULT now(),
-    updated_at timestamptz NOT NULL DEFAULT now()
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT api_id_user_id_key UNIQUE (id, user_id)
 );
 
 CREATE OR REPLACE TRIGGER set_updated_at
@@ -152,5 +153,38 @@ CREATE OR REPLACE TRIGGER set_updated_at
 
 CREATE INDEX IF NOT EXISTS api_user_id_idx ON public.api (user_id);
 CREATE INDEX IF NOT EXISTS api_provider_id_idx ON public.api (api_provider_id);
+
+-- A chat and its API connection must belong to the same user.
+-- Deleting a connection deletes its chats and messages.
+CREATE TABLE IF NOT EXISTS public.chat (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id bigint NOT NULL REFERENCES public.users (id) ON DELETE CASCADE,
+    connection_id bigint NOT NULL,
+    model text NOT NULL CHECK (model ~ '^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,199}$'),
+    title text NOT NULL DEFAULT '' CHECK (char_length(title) <= 200),
+    revision bigint NOT NULL DEFAULT 0,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    FOREIGN KEY (connection_id, user_id) REFERENCES public.api (id, user_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS chat_user_id_idx ON public.chat(user_id, id DESC);
+CREATE OR REPLACE TRIGGER set_updated_at
+    BEFORE UPDATE ON public.chat
+    FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE TABLE IF NOT EXISTS public.chat_message (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    chat_id bigint NOT NULL REFERENCES public.chat (id) ON DELETE CASCADE,
+    role text NOT NULL CHECK (role IN ('user', 'assistant')),
+    content text NOT NULL CHECK (btrim(content) <> ''),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS chat_message_chat_id_idx ON public.chat_message(chat_id, id);
+CREATE OR REPLACE TRIGGER set_updated_at
+    BEFORE UPDATE ON public.chat_message
+    FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
 COMMIT;

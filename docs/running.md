@@ -126,9 +126,13 @@ docker compose down      # Stop; keeps database data
 ## Session lifetime
 
 Set `STELIS_AUTH_SESSION_LIFETIME` in `.env` to a positive Go duration such as
-`30m`, `24h`, or `168h`. The default is `24h`. For Compose, recreate the server
+`24h`, `168h`, or `720h`. The default is `24h`. For Compose, recreate the server
 after changing it; restart local binaries. New sessions use the new lifetime;
-existing session expiry times stay as stored.
+existing session expiry times stay as stored. Login loads all saved AI API keys
+for that session, and logout clears them. Keys expire with the login session.
+Adding or replacing an API key loads it
+immediately for the session that saved it. Log in again after a server restart
+to reload previously saved keys.
 
 ## Temporary SQL logging
 
@@ -168,43 +172,15 @@ docker compose up -d postgres
 docker compose exec postgres sh -c 'psql -X -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/10-setup-db.sql'
 ```
 
-Existing table changes require migrations.
-
-### Require catalog providers
-
-For a database created before connection URLs were removed, apply the migration
-from the project root. New databases already use the updated setup schema.
-
-```sh
-docker compose exec -T postgres sh -c 'psql -X -U "$POSTGRES_USER" -d "$STELIS_DATABASE_NAME" -v ON_ERROR_STOP=1' < scripts/migrations/001_require_api_provider.sql
-```
-
-The migration preserves connections, credentials, IDs, and timestamps, but refuses
-to run while a connection has no provider or still has a URL override. Map those
-connections to catalog entries, move custom URLs into provider entries if needed,
-and clear the old connection `base_url` values before rerunning it. It is safe to
-rerun after success. Rebuild/restart the backend after updating the code.
-
-
-If your database was initialized with the old `"user"` table name, run this once
-against the application database before starting the updated backend:
-
-```sh
-docker compose exec postgres sh -c 'psql -X -U "$POSTGRES_USER" -d "$STELIS_DATABASE_NAME" -v ON_ERROR_STOP=1' <<'SQL'
-BEGIN;
-ALTER TABLE public."user" RENAME TO users;
-ALTER INDEX public.user_role_id_idx RENAME TO users_role_id_idx;
-COMMIT;
-SQL
-```
-
-The rename preserves existing rows, triggers, and foreign key references.
+Setup initializes the current schema and seeds its roles and provider catalog.
+It is intended for an empty application database. Rerunning it against the same
+schema preserves rows and provider edits, but it does not upgrade older schemas
+or convert old data. `CREATE TABLE IF NOT EXISTS` does not alter existing tables.
 
 ## Test API connection persistence
 
 The normal Go suite uses isolated test doubles. To also exercise real PostgreSQL
-persistence, initialize the development database, apply the provider migration
-if needed, and run:
+persistence, initialize a test database with the current setup script, and run:
 
 ```sh
 STELIS_TEST_DATABASE=1 go test ./server/internal/apiconnection -run TestPostgresConnectionLifecycle -count=1
@@ -214,3 +190,20 @@ The test reads the usual database settings from `.env`, creates a unique test
 user, verifies encrypted-key creation/replacement/removal and ownership checks,
 and deletes its temporary rows. Configure the host and port for the environment
 running the test; from the host, use the published PostgreSQL port.
+
+### Chat storage
+
+The setup script creates chat/message tables and their ownership constraints as
+part of the initial schema. New database volumes receive them automatically.
+Chat deletion cascades to messages; connection deletion also cascades to its chats.
+
+To test chat ownership, message pagination, atomic turns, concurrent revision
+conflicts, and deletion cascades against an initialized test database:
+
+```sh
+STELIS_TEST_DATABASE=1 go test ./server/internal/chat -run TestPostgresChatOwnershipAndTurns -count=1
+```
+
+Like the connection test, this uses database settings from `.env` and removes its
+own temporary rows. Normal provider tests use local mock servers and do not send
+requests to paid AI APIs.

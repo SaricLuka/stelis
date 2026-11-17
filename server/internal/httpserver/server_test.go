@@ -14,7 +14,7 @@ func TestRunCancellation(t *testing.T) {
 	cancel()
 	done := make(chan error, 1)
 	go func() {
-		done <- Run(ctx, config.ServerConfig{Host: "127.0.0.1", Port: 0}, "test", nil, nil, nil)
+		done <- Run(ctx, config.ServerConfig{Host: "127.0.0.1", Port: 0}, "test", nil, nil, nil, nil)
 	}()
 	select {
 	case err := <-done:
@@ -33,7 +33,7 @@ func TestRunListenerFailure(t *testing.T) {
 	}
 	defer listener.Close()
 	port := listener.Addr().(*net.TCPAddr).Port
-	if err := Run(context.Background(), config.ServerConfig{Host: "127.0.0.1", Port: port}, "test", nil, nil, nil); err == nil {
+	if err := Run(context.Background(), config.ServerConfig{Host: "127.0.0.1", Port: port}, "test", nil, nil, nil, nil); err == nil {
 		t.Fatal("expected an error for an occupied port")
 	}
 }

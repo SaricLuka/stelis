@@ -15,10 +15,12 @@ internal/
   models/             Shared application entities, independent of backend and UI
     auth.go           User, session, role, and authenticated principal models
     apiconnection.go  Connection, provider, and protocol catalog models
+    chat.go           Conversation and message entities
   contracts/          Shared JSON request and response data for backend and Go TUI
     auth.go           Login/registration credentials and login token response
     apiconnection.go  Connection settings and connection/provider/protocol arrays
     admin.go          Role changes, provider creation, and admin response arrays
+    chat.go           Chat creation, new messages, and chat/message/model arrays
     health.go         Backend health/version response
   envfile/            Optional .env loading that preserves environment overrides
   logging/            ECS JSON and text logger configuration
@@ -31,6 +33,7 @@ internal/
     connection.go     Connection name validation
     apitoken.go       API key byte limit and character validation
     provider.go       Provider name and HTTP/HTTPS base URL rules
+    chat.go           Chat model identifiers, titles, and message validation
 cmd/
   server/main.go      Backend entry point and process lifecycle
 server/
@@ -45,17 +48,28 @@ server/
       handler.go      Authenticated CRUD and provider catalog HTTP endpoints
       service.go      Connection management and password-verified key encryption
       token.go        Password-based compact JWE encryption/decryption
-      session.go      Login-scoped API keys and credential cleanup
+      session.go      Login-scoped API keys, logout cleanup, and owned runtime lookup
       repository.go   PostgreSQL queries scoped to the authenticated owner
     admin/            Admin-only account, session, role, and provider management
       handler.go      Route registration, request/response adapters, and errors
       repository.go   Account mutations and catalog persistence
     auth/             Registration, login, logout, and PostgreSQL persistence
       handler.go      HTTP routes, Huma wrappers, and request validation
-      service.go      Registration, initial admin creation, password verification, and sessions
+      service.go      Registration, password verification, sessions, and login credential unlocking
       context.go      Authenticated session identity shared through request context
       repository.go   User creation, lookup, and session persistence/deletion
       token.go        Random session tokens and SHA-256 hashing
+    chat/             User-owned conversations and synchronous AI replies
+      handler.go      Chat, message, and model listing HTTP routes
+      service.go      Owned context loading and AI turn orchestration
+      repository.go   PostgreSQL chat/message persistence and atomic turns
+    provider/         Runtime text generation and model catalog adapters
+      protocol.go     Shared Protocol interface and text message encoding
+      client.go       Select the saved API protocol and validate replies
+      transport.go    Shared HTTP/JSON requests, timeouts, and redirect handling
+      openai.go       OpenAI-compatible Chat Completions and model listing
+      anthropic.go    Anthropic Messages and model listing
+      gemini.go       Gemini generateContent and model listing
     config/           Environment settings, defaults, and validation
     health/           Health and backend version endpoint
     httpaccess/       Reusable public, user, and admin route access options
@@ -88,10 +102,10 @@ entry point.
 TUI implementation packages belong under `tui/internal`
 when implemented.
 
-As features are implemented, add backend packages such as `chat` for conversation
-logic, `provider` for AI integrations, and `storage` for persistence. Create
-packages when they have code to own, and split larger packages into focused
-subpackages when their responsibilities become distinct.
+Conversation logic lives in `chat`, and runtime AI integrations live in `provider`.
+Add further responsibility-specific packages, such as `storage`, when they have
+code to own. Split larger packages into focused subpackages when their
+responsibilities become distinct.
 
 Feature packages own their handlers, services, and repositories as needed.
 HTTP handlers and terminal screens call application logic. Application logic
@@ -102,14 +116,15 @@ helpers with the feature that uses them.
 ## Shared models and API contracts
 
 `internal/models` owns application entities shared across features and the Go TUI:
-`User`, `Session`, `Principal`, `Role`, `Connection`, `Provider`, and `Protocol`. Database IDs and
+`User`, `Session`, `Principal`, `Role`, `Connection`, `Provider`, `Protocol`, `Chat`, and `Message`. Database IDs and
 timestamps remain on these models. Password hashes, session token hashes, and
 encrypted API tokens use `json:"-"` to exclude them from JSON and must also stay
 out of logs.
 
 `internal/contracts` owns JSON payload types: `Credentials`, `Token`,
 `ConnectionSettings`, `Connections`, `Providers`, `Protocols`, `UserRole`, `ProviderSettings`,
-`Roles`, `Users`, `Sessions`, and `Health`. Both the backend
+`Roles`, `Users`, `Sessions`, `ChatSettings`, `NewMessage`,
+`Chats`, `Messages`, `AIModel`, `AIModels`, and `Health`. Both the backend
 and frontend import these definitions directly, without aliases in feature
 packages. For example, a Go frontend can decode `/api-connections` into
 `contracts.Connections` and submit `contracts.ConnectionSettings` when creating
@@ -281,9 +296,12 @@ The initial schema contains:
   deletes the session row. Deleting a user deletes their sessions. Indexes support
   per-user revocation and expired-session cleanup. Login creates sessions and
   logout deletes them; protected routes validate sessions through shared middleware.
-- `api_provider`: catalog of available API providers and their default base URLs.
+- `api_protocol`: catalog of supported API protocols, seeded with `openai`,
+  `anthropic`, and `gemini`. IDs identify database entries; names identify adapters.
+- `api_provider`: catalog of available API providers and their base URLs, with a
+  required `api_protocol_id` foreign key to `api_protocol` (deletion restricted).
   Setup seeds OpenAI, Anthropic, and Google Gemini as connection presets.
-  These presets do not implement runtime AI requests.
+  Runtime adapters support these providers.
 - `api`: user-owned connections with a required `user_id` and required
   `api_provider_id` referencing the catalog. Connection URLs come only from the
   provider. Optional credentials use `token_encrypted`: a complete compact JWE
@@ -300,24 +318,28 @@ current user's bcrypt hash before encryption, then only ciphertext reaches the
 connection repository. Query tracing excludes arguments and raw errors, which
 can otherwise expose credential values or rejected row contents.
 
-Login decrypts all saved API keys into memory for that session. Logout, session
-expiry, and server shutdown clear them. Adding or replacing a key also makes it
-available immediately to the session that saved it, without retaining passwords.
-Password changes and key re-encryption remain tracked in TODO.
+Credential unlocking validates this algorithm/KDF profile before deriving a key.
+Password changes are not implemented and will require re-encrypting
+stored keys; forgotten-password resets cannot recover them without a separate
+recovery mechanism. See the remaining tasks in [TODO.md](TODO.md).
 
-`scripts/setup-db.sql` initializes the current schema in a fresh database; it does not upgrade older schemas.
+`scripts/setup-db.sql` initializes the current schema in an empty application
+database. It defines the protocol catalog, provider protocol references, required catalog connections, and
+chat storage directly, without upgrading or converting older schemas.
 
 Every table includes `created_at` and `updated_at` timestamps with time zone,
 defaulting to `now()`. A database trigger refreshes `updated_at` on every row
 update, including updates within the same transaction.
 
-Rerunning setup preserves existing rows and resets the role password to the
-configured value. All columns and constraints are defined in `CREATE TABLE`; setup does not update existing table definitions.
+Rerunning setup against the same schema preserves rows and administrator edits
+to seeded providers and resets the database role password to the configured value.
+`CREATE TABLE IF NOT EXISTS` does not update existing table definitions; setup
+does not support upgrading an older schema.
 
 ## API documentation
 
 API documentation at `/docs` groups endpoints using explicit OpenAPI tags:
-`Auth`, `API Connections`, `API Providers`, `API Protocols`, `Admin`, and `Health`. Go package names do not
+`Auth`, `API Connections`, `API Providers`, `API Protocols`, `Chats`, `Admin`, and `Health`. Go package names do not
 automatically define documentation groups.
 
 Tag every new endpoint at registration with `huma.OperationTags("Feature Name")`,
@@ -339,7 +361,7 @@ current user, including for admins. Another user's connection returns HTTP 404.
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/api-providers` | List provider choices with their URLs and protocol IDs |
-| GET | `/api-protocols` | List supported API protocol IDs and names |
+| GET | `/api-protocols` | List supported protocols with IDs, names, and timestamps |
 | GET | `/api-connections` | List your connections |
 | POST | `/api-connections` | Create a connection (HTTP 201) |
 | GET | `/api-connections/{id}` | Read your connection |
@@ -374,7 +396,7 @@ array. Delete returns HTTP 204 without a body. Clients decode these bodies into
 shared contracts without a `Body`, `connections`, or `providers` object wrapper.
 
 Stored credentials and account passwords are excluded from responses and logs.
-This API saves connections and keys; runtime AI requests are a separate task.
+Runtime AI requests use the chat endpoints described below.
 
 Setup seeds presets for [OpenAI](https://developers.openai.com/api/reference/overview),
 [Anthropic](https://platform.claude.com/docs/en/api/overview), and
@@ -385,11 +407,10 @@ existing entries and administrator edits. Editing seed SQL alone does not update
 a running database. Administrators can also add providers with
 `POST /api-providers`.
 
-
 ## Administrator endpoints
 
 These endpoints appear under the `Admin` documentation tag with action summaries
-such as “Delete users by ID”. They require an admin bearer session. Missing or invalid sessions return
+such as “Delete a user by ID”. They require an admin bearer session. Missing or invalid sessions return
 HTTP 401; other roles return HTTP 403. IDs must be positive integers.
 
 | Method | Path | Body | Success |
@@ -413,9 +434,23 @@ their own role can remove their administrative access.
 Missing users or sessions return HTTP 404. Unknown roles and invalid request
 fields return HTTP 422. Provider names must be unique (HTTP 409 on conflict).
 Provider URLs must be absolute HTTP or HTTPS URLs with a host, without embedded
-credentials, query parameters, or fragments. Creation preserves existing catalog
-entries and makes the new provider available through `GET /api-providers`.
-Unexpected failures return a generic HTTP 500. No schema migration is needed.
+credentials, query parameters, or fragments. Each new provider must select a
+positive `protocolId` from `GET /api-protocols`. The endpoint requires a user or
+admin login and returns a plain array of protocol records (`id`, `name`,
+`createdAt`, `updatedAt`); an empty catalog returns `[]`. Names are `openai`
+(OpenAI-compatible Chat Completions), `anthropic` (Anthropic Messages), and `gemini`
+(Google Gemini). Do not assume fixed IDs: use those returned by the catalog.
+
+Omitted, zero, negative, or unknown protocol IDs return HTTP 422. An unknown ID
+is reported at `body.protocolId`. Provider responses include `protocolId`, which
+references the protocol catalog. Provider names do not select an adapter. Base URLs must match the
+chosen protocol. Creation preserves existing catalog entries and makes the new
+provider available through `GET /api-providers`. Unexpected failures return a
+generic HTTP 500.
+
+Setup seeds explicit protocol rows and resolves their IDs by name when seeding
+providers. Provider records store only the foreign key. Rerunning setup against
+the same schema preserves catalog entries and administrator provider edits.
 
 User and session lists are ordered by ID and return `[]` when empty.
 Session listing requires a positive user ID at `/admin/users/{id}/sessions`;
@@ -427,7 +462,82 @@ that have not been deleted. Password hashes and token hashes are neither loaded
 by these queries nor included in JSON responses. Use the listed IDs to change
 roles, delete users, or revoke sessions.
 
+## Chats and AI requests
 
-Providers select a required positive `protocolId` from `GET /api-protocols`.
-The catalog contains `openai`, `anthropic`, and `gemini`; IDs are database-assigned.
-The provider table stores a foreign key, and unknown protocol IDs return HTTP 422.
+All new routes are under `/chats` and require a bearer session. Chats, messages,
+and connections are scoped to the current user, including admins; unowned or
+missing resources return HTTP 404. Clients cannot submit message roles or user IDs.
+
+| Method | Path | Body / query | Success |
+| --- | --- | --- | --- |
+| GET | `/chats/connections/{id}/models` | None | 200, model array |
+| POST | `/chats` | `{"connectionId":1,"model":"provider-model-id","title":"Optional title"}` | 201, one-item chat array |
+| GET | `/chats` | Optional `before` chat ID and `limit` (default 50, maximum 100) | 200, chat array |
+| DELETE | `/chats/{id}` | None | 204 |
+| GET | `/chats/{id}/messages` | Optional `after` message ID and `limit` (default 100, maximum 200) | 200, message array |
+| POST | `/chats/{id}/messages` | `{"content":"Hello"}` | 201, user message followed by assistant reply |
+
+Login loads all saved API keys for the new session; logout clears them. Keys use
+the login session's expiry (24 hours by default). The account password
+is verified once at login, used to decrypt the keys, and never retained. Keys stay
+only in server memory, scoped to their user and login session. Restarting the
+server clears them, so log in again afterward. Multiple backend instances need
+sticky routing for this in-memory implementation.
+
+After login, list the selected connection's models, create a chat using an
+available text model, and post a message. Chat lists are newest ID first; message
+history is oldest ID first. Continue pagination using the last returned ID.
+Empty lists return `[]`. The selected connection and model stay fixed for that chat.
+Chat titles are optional, limited to 200 characters. Model identifiers are limited
+to 200 ASCII letters/digits or `._:/-`, beginning with a letter or digit.
+
+Unreadable saved keys are skipped during login so they cannot block account
+access. Saving those keys again with the current password loads them immediately
+for the current session. Credential lookup failures fail login and clear the new session. Adding or
+replacing a key immediately loads it into the session that saved it, using the
+already verified password. Other sessions do not receive the new key, and the
+existing login expiry is unchanged. Metadata-only edits preserve the cached key;
+removing a key clears it from the current session. Runtime lookups recheck ownership and ciphertext, preventing deleted or changed connections from
+using stale cached keys. Keyless connections need no cached credential.
+
+AI requests without loaded session credentials return HTTP 401 with instructions
+to log in again; changed or unreadable credentials return HTTP 409. Chat creation,
+listing, deletion, and history access only require the normal login session.
+
+Provider requests have a 60-second deadline, inherit request cancellation, reject
+redirects to avoid forwarding credentials, and decode provider responses as JSON.
+Adapters use [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat)
+and [model listing](https://developers.openai.com/api/reference/resources/models/methods/list),
+[Anthropic Messages](https://platform.claude.com/docs/en/api/messages) and its model catalog,
+and [Gemini content generation](https://ai.google.dev/api/generate-content) and its model catalog.
+Each provider's `protocolId` references the protocol catalog. Runtime lookup
+joins that foreign key to the protocol name: `openai` selects the OpenAI-compatible
+adapter, `anthropic` selects Anthropic Messages, and `gemini` selects Google Gemini.
+The adapters implement the shared `provider.Protocol` interface (`Reply` and
+`Models`), which the chat service accepts as a dependency. Each protocol has its
+own file, while `client.go` selects the adapter and `transport.go` shares HTTP
+handling. Unknown protocol names are rejected rather than falling back to another
+adapter. Gemini model listing filters for `generateContent`; OpenAI-compatible catalogs may also include models
+for other tasks, which cannot be used for chat. Model availability still depends
+on provider permissions. No model ID is hardcoded.
+
+Replies are synchronous: the response arrives after generation finishes. The
+server supplies saved conversation history, assigns the new message's `user`
+role, and atomically stores the user/assistant pair after success. Provider failure
+returns a generic HTTP 502 and stores neither message; upstream error bodies,
+credentials, and prompts are not logged or returned. Concurrent sends to the same
+chat use a revision check: one can succeed, while a stale turn returns HTTP 409
+without changing history. Reload history before trying again. Deletion during
+generation prevents saving the reply. Network retries after an uncertain response
+are not deduplicated; check history before resending.
+
+Messages must be nonblank and contain no null characters. The server sends the
+complete saved conversation without application-level message-size or context
+limits. The shared HTTP request-body limit still applies, and providers enforce
+their own model context limits. Streaming, explicit cancellation, generation
+status checks, and rate limits remain tracked in TODO.
+
+Chat storage is included in the fresh database schema. See
+[chat database setup](docs/running.md#chat-storage).
+Deleting a chat deletes its messages. Deleting a connection deletes its chats and
+messages; deleting a user deletes all of their connections, chats, and messages.
