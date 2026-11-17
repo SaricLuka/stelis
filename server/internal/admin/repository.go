@@ -14,9 +14,10 @@ import (
 )
 
 var (
-	ErrNotFound       = errors.New("user or session not found")
-	ErrRoleNotFound   = errors.New("role not found")
-	ErrProviderExists = errors.New("provider name already exists")
+	ErrNotFound         = errors.New("user or session not found")
+	ErrRoleNotFound     = errors.New("role not found")
+	ErrProviderExists   = errors.New("provider name already exists")
+	ErrProtocolNotFound = errors.New("protocol not found")
 )
 
 type Repository struct{ db *pgxpool.Pool }
@@ -69,9 +70,22 @@ func (r *Repository) ListRoles(ctx context.Context) (contracts.Roles, error) {
 }
 
 func (r *Repository) CreateProvider(ctx context.Context, settings contracts.ProviderSettings) (models.Provider, error) {
+	const query = `
+		INSERT INTO public.api_provider (name, base_url, api_protocol_id)
+		VALUES ($1, $2, $3)
+		RETURNING id,
+		          name,
+		          base_url,
+		          api_protocol_id,
+		          created_at,
+		          updated_at
+	`
 	var provider models.Provider
-	err := r.db.QueryRow(ctx, `INSERT INTO public.api_provider (name, base_url) VALUES ($1, $2) RETURNING id, name, base_url, created_at, updated_at`, settings.Name, settings.BaseURL).Scan(&provider.ID, &provider.Name, &provider.BaseURL, &provider.CreatedAt, &provider.UpdatedAt)
+	err := r.db.QueryRow(ctx, query, settings.Name, settings.BaseURL, settings.ProtocolID).Scan(&provider.ID, &provider.Name, &provider.BaseURL, &provider.ProtocolID, &provider.CreatedAt, &provider.UpdatedAt)
 	var databaseError *pgconn.PgError
+	if errors.As(err, &databaseError) && databaseError.Code == "23503" && databaseError.ConstraintName == "api_provider_api_protocol_id_fkey" {
+		return models.Provider{}, ErrProtocolNotFound
+	}
 	if errors.As(err, &databaseError) && databaseError.Code == "23505" && databaseError.ConstraintName == "api_provider_name_key" {
 		return models.Provider{}, ErrProviderExists
 	}

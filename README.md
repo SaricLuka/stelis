@@ -14,10 +14,10 @@ go.mod                Single module shared by the backend and TUI
 internal/
   models/             Shared application entities, independent of backend and UI
     auth.go           User, session, role, and authenticated principal models
-    apiconnection.go  Connection and provider models
+    apiconnection.go  Connection, provider, and protocol catalog models
   contracts/          Shared JSON request and response data for backend and Go TUI
     auth.go           Login/registration credentials and login token response
-    apiconnection.go  Connection settings and connection/provider response arrays
+    apiconnection.go  Connection settings and connection/provider/protocol arrays
     admin.go          Role changes, provider creation, and admin response arrays
     health.go         Backend health/version response
   envfile/            Optional .env loading that preserves environment overrides
@@ -72,7 +72,6 @@ tui/
   version.go          Public frontend Version() accessor
   tui.go              Public TUI startup API (currently a placeholder)
 scripts/              Build, development, and PostgreSQL setup scripts
-  migrations/         Explicit migrations for existing database schemas
 docs/                 Project documentation
 ```
 
@@ -102,13 +101,13 @@ helpers with the feature that uses them.
 ## Shared models and API contracts
 
 `internal/models` owns application entities shared across features and the Go TUI:
-`User`, `Session`, `Principal`, `Role`, `Connection`, and `Provider`. Database IDs and
+`User`, `Session`, `Principal`, `Role`, `Connection`, `Provider`, and `Protocol`. Database IDs and
 timestamps remain on these models. Password hashes, session token hashes, and
 encrypted API tokens use `json:"-"` to exclude them from JSON and must also stay
 out of logs.
 
 `internal/contracts` owns JSON payload types: `Credentials`, `Token`,
-`ConnectionSettings`, `Connections`, `Providers`, `UserRole`, `ProviderSettings`,
+`ConnectionSettings`, `Connections`, `Providers`, `Protocols`, `UserRole`, `ProviderSettings`,
 `Roles`, `Users`, `Sessions`, and `Health`. Both the backend
 and frontend import these definitions directly, without aliases in feature
 packages. For example, a Go frontend can decode `/api-connections` into
@@ -306,25 +305,19 @@ settings before deriving a key. Password changes will require re-encrypting
 stored keys; forgotten-password resets cannot recover them without a separate
 recovery mechanism. See the remaining tasks in [TODO.md](TODO.md).
 
-Existing databases must apply
-[`001_require_api_provider.sql`](scripts/migrations/001_require_api_provider.sql)
-to require a provider and remove connection URL overrides. The migration refuses
-to discard custom URLs: assign affected connections to catalog providers and
-move any necessary URL into a provider before clearing each old `base_url`.
-See [Running Stelis](docs/running.md#require-catalog-providers) for commands.
+`scripts/setup-db.sql` initializes the current schema in a fresh database; it does not upgrade older schemas.
 
 Every table includes `created_at` and `updated_at` timestamps with time zone,
 defaulting to `now()`. A database trigger refreshes `updated_at` on every row
 update, including updates within the same transaction.
 
 Rerunning setup preserves existing rows and resets the role password to the
-configured value. All columns and constraints are defined in `CREATE TABLE`;
-changes to existing table definitions require migrations.
+configured value. All columns and constraints are defined in `CREATE TABLE`; setup does not update existing table definitions.
 
 ## API documentation
 
 API documentation at `/docs` groups endpoints using explicit OpenAPI tags:
-`Auth`, `API Connections`, `API Providers`, `Admin`, and `Health`. Go package names do not
+`Auth`, `API Connections`, `API Providers`, `API Protocols`, `Admin`, and `Health`. Go package names do not
 automatically define documentation groups.
 
 Tag every new endpoint at registration with `huma.OperationTags("Feature Name")`,
@@ -345,7 +338,8 @@ current user, including for admins. Another user's connection returns HTTP 404.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api-providers` | List provider choices with their default URLs |
+| GET | `/api-providers` | List provider choices with their URLs and protocol IDs |
+| GET | `/api-protocols` | List supported API protocol IDs and names |
 | GET | `/api-connections` | List your connections |
 | POST | `/api-connections` | Create a connection (HTTP 201) |
 | GET | `/api-connections/{id}` | Read your connection |
@@ -406,7 +400,7 @@ HTTP 401; other roles return HTTP 403. IDs must be positive integers.
 | PUT | `/admin/users/{id}/role` | `{"roleId":2}` | 204, no body |
 | DELETE | `/admin/sessions/{id}` | None | 204, no body |
 | GET | `/admin/roles` | None | 200, plain array of roles |
-| POST | `/api-providers` | `{"name":"Local AI","baseUrl":"http://localhost:8080/v1"}` | 201, one-item provider array |
+| POST | `/api-providers` | `{"name":"Local AI","baseUrl":"http://localhost:8080/v1","protocolId":1}` | 201, one-item provider array |
 
 Role IDs come from `/admin/roles`, which includes ID, name, description, and
 timestamps for every database role. Changing a role affects the user's next
@@ -432,3 +426,8 @@ sessions or a nonexistent user ID returns `[]`. Users include
 that have not been deleted. Password hashes and token hashes are neither loaded
 by these queries nor included in JSON responses. Use the listed IDs to change
 roles, delete users, or revoke sessions.
+
+
+Providers select a required positive `protocolId` from `GET /api-protocols`.
+The catalog contains `openai`, `anthropic`, and `gemini`; IDs are database-assigned.
+The provider table stores a foreign key, and unknown protocol IDs return HTTP 422.

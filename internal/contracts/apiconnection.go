@@ -15,3 +15,6 @@ type Connections []models.Connection
 
 // Providers is the provider catalog response body.
 type Providers []models.Provider
+
+// Protocols is the supported API protocol catalog response.
+type Protocols []models.Protocol

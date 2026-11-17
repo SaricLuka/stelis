@@ -139,7 +139,7 @@ func (r *Repository) Delete(ctx context.Context, userID, id int64) error {
 
 func (r *Repository) ListProviders(ctx context.Context) ([]models.Provider, error) {
 	const query = `
-  SELECT id, name, base_url, created_at, updated_at
+  SELECT id, name, base_url, api_protocol_id, created_at, updated_at
   FROM public.api_provider
   ORDER BY id
  `
@@ -151,7 +151,7 @@ func (r *Repository) ListProviders(ctx context.Context) ([]models.Provider, erro
 	providers := make([]models.Provider, 0)
 	for rows.Next() {
 		var provider models.Provider
-		if err := rows.Scan(&provider.ID, &provider.Name, &provider.BaseURL, &provider.CreatedAt, &provider.UpdatedAt); err != nil {
+		if err := rows.Scan(&provider.ID, &provider.Name, &provider.BaseURL, &provider.ProtocolID, &provider.CreatedAt, &provider.UpdatedAt); err != nil {
 			return nil, serror.New("read API provider", err)
 		}
 		providers = append(providers, provider)
@@ -160,4 +160,28 @@ func (r *Repository) ListProviders(ctx context.Context) ([]models.Provider, erro
 		return nil, serror.New("list API providers", err)
 	}
 	return providers, nil
+}
+
+func (r *Repository) ListProtocols(ctx context.Context) ([]models.Protocol, error) {
+	const query = `
+		SELECT id,
+		       name,
+		       created_at,
+		       updated_at
+		FROM public.api_protocol
+		ORDER BY id
+	`
+	rows, err := r.db.Query(ctx, query)
+	if err != nil {
+		return nil, serror.New("list API protocols", err)
+	}
+	defer rows.Close()
+	protocols, err := pgx.CollectRows(rows, pgx.RowToStructByPos[models.Protocol])
+	if err != nil {
+		return nil, serror.New("read API protocol", err)
+	}
+	if protocols == nil {
+		protocols = []models.Protocol{}
+	}
+	return protocols, nil
 }

@@ -64,7 +64,7 @@ func (r *testRepository) ListProviders(context.Context) ([]models.Provider, erro
 	if r.empty {
 		return []models.Provider{}, r.err
 	}
-	return []models.Provider{{ID: 3, Name: "Example", BaseURL: "https://example.com/v1"}}, r.err
+	return []models.Provider{{ID: 3, Name: "Example", BaseURL: "https://example.com/v1", ProtocolID: 1}}, r.err
 }
 
 func TestConnectionAPI(t *testing.T) {
@@ -88,6 +88,9 @@ func TestConnectionAPI(t *testing.T) {
 		{name: "list", method: "GET", path: "/api-connections", status: 200, calls: 1},
 		{name: "empty connections", method: "GET", path: "/api-connections", status: 200, calls: 1, empty: true},
 		{name: "empty providers", method: "GET", path: "/api-providers", status: 200, calls: 1, empty: true},
+		{name: "protocols", method: "GET", path: "/api-protocols", status: 200, calls: 1},
+		{name: "empty protocols", method: "GET", path: "/api-protocols", status: 200, calls: 1, empty: true},
+		{name: "protocol lookup failure", method: "GET", path: "/api-protocols", repositoryErr: errors.New("private database details"), status: 500, calls: 1},
 		{name: "providers", method: "GET", path: "/api-providers", status: 200, calls: 1},
 		{name: "update", method: "PUT", path: "/api-connections/12", body: `{"name":"Work","providerId":3}`, status: 200, calls: 1},
 		{name: "delete", method: "DELETE", path: "/api-connections/12", status: 204, calls: 1},
@@ -140,7 +143,7 @@ func TestConnectionAPI(t *testing.T) {
 			if repository.calls != test.calls {
 				t.Fatalf("got %d calls, want %d", repository.calls, test.calls)
 			}
-			if repository.calls > 0 && test.path != "/api-providers" && repository.userID != 42 {
+			if repository.calls > 0 && test.path != "/api-providers" && test.path != "/api-protocols" && repository.userID != 42 {
 				t.Errorf("wrong owner: %d", repository.userID)
 			}
 			if repository.calls > 0 && strings.HasSuffix(test.path, "/12") && repository.id != 12 {
@@ -177,4 +180,12 @@ type passwordVerifierFunc func(context.Context, int64, string) error
 
 func (f passwordVerifierFunc) VerifyPassword(ctx context.Context, userID int64, password string) error {
 	return f(ctx, userID, password)
+}
+
+func (r *testRepository) ListProtocols(context.Context) ([]models.Protocol, error) {
+	r.calls++
+	if r.empty {
+		return []models.Protocol{}, r.err
+	}
+	return []models.Protocol{{ID: 1, Name: models.ProtocolOpenAI}}, r.err
 }

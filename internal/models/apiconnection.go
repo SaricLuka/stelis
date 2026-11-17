@@ -13,10 +13,26 @@ type Connection struct {
 	UpdatedAt      time.Time `json:"updatedAt"`
 }
 
+// Protocol names match the supported runtime adapters.
+const (
+	ProtocolOpenAI    = "openai"
+	ProtocolAnthropic = "anthropic"
+	ProtocolGemini    = "gemini"
+)
+
 type Provider struct {
+	ID         int64     `json:"id"`
+	Name       string    `json:"name"`
+	BaseURL    string    `json:"baseUrl"`
+	ProtocolID int64     `json:"protocolId"`
+	CreatedAt  time.Time `json:"createdAt"`
+	UpdatedAt  time.Time `json:"updatedAt"`
+}
+
+// Protocol is an entry in the supported AI API protocol catalog.
+type Protocol struct {
 	ID        int64     `json:"id"`
 	Name      string    `json:"name"`
-	BaseURL   string    `json:"baseUrl"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }

@@ -7,6 +7,7 @@
 - [x] Authenticate requests using sessions, reject expired tokens, and add logout.
 - [x] Add reusable public, user, and admin route access policies.
 - [x] Manage API connection settings with CRUD and provider choices.
+- [x] Catalog API protocols, list them through GET /api-protocols, and let admins assign providers by protocol ID.
 - [ ] Add AI API endpoints.
 - [x] Add admin endpoints to list and delete users, change user roles, list sessions by user ID and revoke sessions, add API providers, and list roles.
 

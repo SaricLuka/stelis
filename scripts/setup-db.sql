@@ -1,3 +1,4 @@
+-- Initialize the current schema in an empty application database.
 -- Run automatically by PostgreSQL during Docker Compose initialization.
 \set ON_ERROR_STOP on
 \getenv db_name STELIS_DATABASE_NAME
@@ -84,11 +85,28 @@ CREATE OR REPLACE TRIGGER set_updated_at
 CREATE INDEX IF NOT EXISTS sessions_user_id_idx ON public.sessions (user_id);
 CREATE INDEX IF NOT EXISTS sessions_expires_at_idx ON public.sessions (expires_at);
 
+-- Supported API formats; names identify the corresponding runtime adapters.
+CREATE TABLE IF NOT EXISTS public.api_protocol (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name text NOT NULL UNIQUE CHECK (btrim(name) <> ''),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE OR REPLACE TRIGGER set_updated_at
+    BEFORE UPDATE ON public.api_protocol
+    FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+INSERT INTO public.api_protocol (name)
+VALUES ('openai'), ('anthropic'), ('gemini')
+ON CONFLICT (name) DO NOTHING;
+
 -- Provider presets for connection settings; runtime AI integrations are separate.
 CREATE TABLE IF NOT EXISTS public.api_provider (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name text NOT NULL UNIQUE CHECK (btrim(name) <> ''),
     base_url text NOT NULL CHECK (btrim(base_url) <> ''),
+    api_protocol_id bigint NOT NULL REFERENCES public.api_protocol (id) ON DELETE RESTRICT,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -102,11 +120,17 @@ CREATE OR REPLACE TRIGGER set_updated_at
 -- https://platform.claude.com/docs/en/api/overview
 -- https://ai.google.dev/api/models
 -- Preserve administrator edits when setup is rerun.
-INSERT INTO public.api_provider (name, base_url)
-VALUES ('OpenAI', 'https://api.openai.com/v1'),
-       ('Anthropic', 'https://api.anthropic.com/v1'),
-       ('Google Gemini', 'https://generativelanguage.googleapis.com/v1beta')
+INSERT INTO public.api_provider (name, base_url, api_protocol_id)
+SELECT preset.name, preset.base_url, protocol.id
+FROM (VALUES
+    ('OpenAI', 'https://api.openai.com/v1', 'openai'),
+    ('Anthropic', 'https://api.anthropic.com/v1', 'anthropic'),
+    ('Google Gemini', 'https://generativelanguage.googleapis.com/v1beta', 'gemini')
+) AS preset(name, base_url, protocol_name)
+JOIN public.api_protocol protocol ON protocol.name = preset.protocol_name
 ON CONFLICT (name) DO NOTHING;
+
+CREATE INDEX IF NOT EXISTS api_provider_api_protocol_id_idx ON public.api_provider (api_protocol_id);
 
 -- User-owned API connections must select a provider from the catalog.
 -- Token encryption uses a password-derived key, never the stored password_hash.

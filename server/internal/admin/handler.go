@@ -41,6 +41,8 @@ func responseError(err error) error {
 		return huma.Error404NotFound("User or session not found.")
 	case errors.Is(err, ErrRoleNotFound):
 		return huma.Error422UnprocessableEntity("Role not found.", &huma.ErrorDetail{Location: "body.roleId", Message: "Role not found."})
+	case errors.Is(err, ErrProtocolNotFound):
+		return huma.Error422UnprocessableEntity("Protocol not found.", &huma.ErrorDetail{Location: "body.protocolId", Message: "Protocol not found."})
 	case errors.Is(err, ErrProviderExists):
 		return huma.Error409Conflict("Provider name already exists.", &huma.ErrorDetail{Location: "body.name", Message: "Provider name already exists."})
 	default:
@@ -74,7 +76,7 @@ func RegisterRoutes(api huma.API, repo repository) {
 			return nil, responseError(err)
 		}
 		return nil, nil
-	}, func(op *huma.Operation) { op.Summary = "Delete users by ID" }, huma.OperationTags("Admin"), httpaccess.Admin)
+	}, func(op *huma.Operation) { op.Summary = "Delete a user by ID" }, huma.OperationTags("Admin"), httpaccess.Admin)
 	huma.Put(api, "/admin/users/{id}/role", func(ctx context.Context, input *RoleInput) (*struct{}, error) {
 		if err := repo.ChangeRole(ctx, input.ID, input.Body.RoleID); err != nil {
 			return nil, responseError(err)
@@ -86,7 +88,7 @@ func RegisterRoutes(api huma.API, repo repository) {
 			return nil, responseError(err)
 		}
 		return nil, nil
-	}, func(op *huma.Operation) { op.Summary = "Delete sessions by ID" }, huma.OperationTags("Admin"), httpaccess.Admin)
+	}, func(op *huma.Operation) { op.Summary = "Revoke a session by ID" }, huma.OperationTags("Admin"), httpaccess.Admin)
 	huma.Get(api, "/admin/roles", func(ctx context.Context, _ *struct{}) (*RolesOutput, error) {
 		roles, err := repo.ListRoles(ctx)
 		if err != nil {

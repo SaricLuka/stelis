@@ -15,6 +15,7 @@ func TestSharedRequestValidation(t *testing.T) {
 	for _, input := range []any{
 		contracts.Credentials{Username: "alice", Password: "Secret1!"},
 		contracts.ConnectionSettings{Name: "Local", ProviderID: 3},
+		contracts.ProviderSettings{Name: "Local AI", BaseURL: "http://localhost:8080/v1", ProtocolID: 1},
 	} {
 		issues, err := validations.Struct(input)
 		if err != nil || len(issues) != 0 {
@@ -36,6 +37,7 @@ func TestSharedResponseJSON(t *testing.T) {
 		{contracts.Health{Version: "test"}, `{"stelis":"test"}`},
 		{contracts.Connections{}, `[]`},
 		{contracts.Providers{}, `[]`},
+		{contracts.Protocols{}, `[]`},
 	} {
 		data, err := json.Marshal(test.value)
 		if err != nil {

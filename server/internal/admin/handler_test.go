@@ -62,7 +62,7 @@ func (r *fakeRepository) ListRoles(context.Context) (contracts.Roles, error) {
 func (r *fakeRepository) CreateProvider(_ context.Context, settings contracts.ProviderSettings) (models.Provider, error) {
 	r.calls++
 	r.settings = settings
-	return models.Provider{ID: 7, Name: settings.Name, BaseURL: settings.BaseURL}, r.err
+	return models.Provider{ID: 7, Name: settings.Name, BaseURL: settings.BaseURL, ProtocolID: settings.ProtocolID}, r.err
 }
 
 func TestAdminHandlers(t *testing.T) {
@@ -89,10 +89,16 @@ func TestAdminHandlers(t *testing.T) {
 		{"users failure", "GET", "/admin/users", "", errors.New("private database error"), 500, 1},
 		{"sessions failure", "GET", "/admin/users/42/sessions", "", errors.New("private database error"), 500, 1},
 		{"list roles", "GET", "/admin/roles", "", nil, 200, 1},
-		{"create provider", "POST", "/api-providers", `{"name":"Test","baseUrl":"https://example.com/v1"}`, nil, 201, 1},
-		{"duplicate provider", "POST", "/api-providers", `{"name":"Test","baseUrl":"https://example.com/v1"}`, ErrProviderExists, 409, 1},
-		{"invalid URL", "POST", "/api-providers", `{"name":"Test","baseUrl":"file:///etc/passwd"}`, nil, 422, 0},
-		{"invalid name", "POST", "/api-providers", `{"name":" ","baseUrl":"https://example.com/v1"}`, nil, 422, 0},
+		{"create provider", "POST", "/api-providers", `{"name":"Test","baseUrl":"https://example.com/v1","protocolId":2}`, nil, 201, 1},
+		{"create openai provider", "POST", "/api-providers", `{"name":"Other brand","baseUrl":"https://example.com/v1","protocolId":1}`, nil, 201, 1},
+		{"create gemini provider", "POST", "/api-providers", `{"name":"Other brand","baseUrl":"https://example.com/v1beta","protocolId":3}`, nil, 201, 1},
+		{"duplicate provider", "POST", "/api-providers", `{"name":"Test","baseUrl":"https://example.com/v1","protocolId":2}`, ErrProviderExists, 409, 1},
+		{"invalid URL", "POST", "/api-providers", `{"name":"Test","baseUrl":"file:///etc/passwd","protocolId":2}`, nil, 422, 0},
+		{"invalid name", "POST", "/api-providers", `{"name":" ","baseUrl":"https://example.com/v1","protocolId":2}`, nil, 422, 0},
+		{"missing protocol", "POST", "/api-providers", `{"name":"Test","baseUrl":"https://example.com/v1"}`, nil, 422, 0},
+		{"unknown protocol", "POST", "/api-providers", `{"name":"Test","baseUrl":"https://example.com/v1","protocolId":999}`, ErrProtocolNotFound, 422, 1},
+		{"invalid protocol", "POST", "/api-providers", `{"name":"Test","baseUrl":"https://example.com/v1","protocolId":0}`, nil, 422, 0},
+		{"name selector rejected", "POST", "/api-providers", `{"name":"Test","baseUrl":"https://example.com/v1","protocolId":2,"implementation":"anthropic"}`, nil, 422, 0},
 		{"database failure", "GET", "/admin/roles", "", errors.New("private database error"), 500, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -118,7 +124,7 @@ func TestAdminHandlers(t *testing.T) {
 			if tc.name == "change role" && repo.roleID != 2 {
 				t.Fatal("wrong role ID")
 			}
-			if tc.name == "create provider" && (repo.settings.Name != "Test" || !strings.Contains(res.Body.String(), `"id":7`)) {
+			if tc.name == "create provider" && (repo.settings.Name != "Test" || repo.settings.ProtocolID != 2 || !strings.Contains(res.Body.String(), `"protocolId":2`) || !strings.Contains(res.Body.String(), `"id":7`)) {
 				t.Fatal("incorrect provider response")
 			}
 			if strings.HasPrefix(tc.name, "list ") && strings.TrimSpace(res.Body.String()) != "[]" {
@@ -173,5 +179,33 @@ func TestListMetadata(t *testing.T) {
 				t.Fatal("exposed credential")
 			}
 		})
+	}
+}
+
+func TestProviderProtocolIDInOpenAPI(t *testing.T) {
+	mux := http.NewServeMux()
+	config := huma.DefaultConfig("Test", "1")
+	config.CreateHooks = nil
+	api := humago.New(mux, config)
+	RegisterRoutes(api, &fakeRepository{})
+	schema := api.OpenAPI().Components.Schemas.Map()["ProviderSettings"]
+	if schema == nil {
+		t.Fatal("provider settings schema missing")
+	}
+	field := schema.Properties["protocolId"]
+	if field == nil || field.Type != "integer" || len(field.Enum) != 0 {
+		t.Fatal("protocol should be selected by catalog ID")
+	}
+	if _, exists := schema.Properties["implementation"]; exists {
+		t.Fatal("name-based protocol selection still exposed")
+	}
+	required := false
+	for _, name := range schema.Required {
+		if name == "protocolId" {
+			required = true
+		}
+	}
+	if !required {
+		t.Fatal("protocolId is not required in OpenAPI")
 	}
 }

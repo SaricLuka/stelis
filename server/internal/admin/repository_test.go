@@ -12,6 +12,7 @@ import (
 
 	"github.com/SaricLuka/stelis/internal/contracts"
 	"github.com/SaricLuka/stelis/internal/envfile"
+	"github.com/SaricLuka/stelis/server/internal/apiconnection"
 	"github.com/SaricLuka/stelis/server/internal/auth"
 	"github.com/SaricLuka/stelis/server/internal/config"
 	"github.com/google/uuid"
@@ -210,20 +211,62 @@ func TestPostgresAdminLifecycle(t *testing.T) {
 	if err := repo.DeleteSession(ctx, principal.SessionID); !errors.Is(err, ErrNotFound) {
 		t.Fatal("missing session not reported")
 	}
-	providerSettings := contracts.ProviderSettings{Name: "Admin test " + suffix, BaseURL: "https://example.com/v1"}
+	connections := apiconnection.NewRepository(db)
+	protocols, err := connections.ListProtocols(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var protocolID int64
+	for _, protocol := range protocols {
+		if protocol.CreatedAt.IsZero() || protocol.UpdatedAt.IsZero() {
+			t.Fatal("missing protocol timestamps")
+		}
+		if protocol.Name == "anthropic" {
+			protocolID = protocol.ID
+		}
+	}
+	if protocolID == 0 {
+		t.Fatal("initialize Anthropic protocol preset")
+	}
+	providerSettings := contracts.ProviderSettings{ProtocolID: protocolID, Name: "Admin test " + suffix, BaseURL: "https://example.com/v1"}
+	unknown := providerSettings
+	unknown.ProtocolID = 9223372036854775807
+	if _, err := repo.CreateProvider(ctx, unknown); !errors.Is(err, ErrProtocolNotFound) {
+		t.Fatal("unknown protocol ID accepted", err)
+	}
 	provider, err := repo.CreateProvider(ctx, providerSettings)
 	if err != nil {
 		t.Fatal(err)
 	}
 	providerID = provider.ID
+	if provider.ProtocolID != providerSettings.ProtocolID {
+		t.Fatal("protocol ID not persisted")
+	}
 	if provider.CreatedAt.IsZero() || provider.UpdatedAt.IsZero() {
 		t.Fatal("missing provider timestamps")
 	}
 	if _, err := repo.CreateProvider(ctx, providerSettings); !errors.Is(err, ErrProviderExists) {
 		t.Fatalf("expected duplicate provider, got %v", err)
 	}
-	if _, err := db.Exec(ctx, `INSERT INTO public.api (user_id,api_provider_id,name) VALUES ($1,$2,'Admin test')`, user.ID, provider.ID); err != nil {
+	var connectionID int64
+	if err := db.QueryRow(ctx, `INSERT INTO public.api (user_id,api_provider_id,name) VALUES ($1,$2,'Admin test') RETURNING id`, user.ID, provider.ID).Scan(&connectionID); err != nil {
 		t.Fatal(err)
+	}
+	catalog, err := connections.ListProviders(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, item := range catalog {
+		if item.ID == provider.ID {
+			found = true
+			if item.ProtocolID != providerSettings.ProtocolID {
+				t.Fatal("catalog omitted protocol ID")
+			}
+		}
+	}
+	if !found {
+		t.Fatal("new provider missing from catalog")
 	}
 	token, err = authService.Login(ctx, credentials)
 	if err != nil {

@@ -22,6 +22,7 @@ type connectionRepository interface {
 	Update(context.Context, models.Connection, bool) (models.Connection, error)
 	Delete(context.Context, int64, int64) error
 	ListProviders(context.Context) ([]models.Provider, error)
+	ListProtocols(context.Context) ([]models.Protocol, error)
 }
 
 type Service struct {
@@ -87,4 +88,8 @@ func (s *Service) Delete(ctx context.Context, userID, id int64) error {
 
 func (s *Service) ListProviders(ctx context.Context) ([]models.Provider, error) {
 	return s.repository.ListProviders(ctx)
+}
+
+func (s *Service) ListProtocols(ctx context.Context) ([]models.Protocol, error) {
+	return s.repository.ListProtocols(ctx)
 }

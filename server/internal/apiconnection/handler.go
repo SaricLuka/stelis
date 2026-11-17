@@ -17,6 +17,8 @@ type ConnectionsOutput struct {
 	Body contracts.Connections
 }
 
+type ProtocolsOutput struct{ Body contracts.Protocols }
+
 type ProvidersOutput struct {
 	Body contracts.Providers
 }
@@ -55,6 +57,19 @@ func responseError(err error) error {
 }
 
 func RegisterRoutes(api huma.API, service *Service) {
+	huma.Get(api, "/api-protocols", func(ctx context.Context, _ *struct{}) (*ProtocolsOutput, error) {
+		if _, err := currentUser(ctx); err != nil {
+			return nil, err
+		}
+		protocols, err := service.ListProtocols(ctx)
+		if err != nil {
+			return nil, responseError(err)
+		}
+		output := &ProtocolsOutput{}
+		output.Body = protocols
+		return output, nil
+	}, func(op *huma.Operation) { op.Summary = "List available AI API protocols" }, huma.OperationTags("API Protocols"), httpaccess.User)
+
 	huma.Get(api, "/api-providers", func(ctx context.Context, _ *struct{}) (*ProvidersOutput, error) {
 		if _, err := currentUser(ctx); err != nil {
 			return nil, err
