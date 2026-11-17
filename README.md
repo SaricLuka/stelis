@@ -80,6 +80,7 @@ server/
       server.go       HTTP listener and OpenAPI setup
       routes.go       Feature route registration
       logging.go      ECS HTTP request method, path, status, and duration logging
+      recovery.go     Request panic recovery with server-side cause and stack trace
       session.go      Bearer session authentication middleware and OpenAPI security
       trim.go         Trim surrounding whitespace from query and JSON string values
 tui/
@@ -282,6 +283,14 @@ when supplied. A log collector must parse the JSON before indexing it in
 Elasticsearch; the application does not send logs directly to Elasticsearch.
 HTTP logs use `http.request.method`, `url.path`, `http.response.status_code`,
 and `event.duration` in nanoseconds. Startup URLs use `url.full`.
+Unexpected panics in HTTP request handlers are recovered by shared middleware.
+The backend logs the panic cause, stack trace, HTTP method, and path at ERROR,
+then returns a generic JSON 500. A panic after response headers were sent aborts
+the response. Request bodies, authorization headers, and query strings are not
+included in recovery logs. Recovery covers the request goroutine; separately
+started goroutines need their own recovery. Normal returned errors must still be
+handled explicitly and are logged by the existing handlers.
+
 See [Running Stelis](docs/running.md) for commands.
 
 The initial schema contains:

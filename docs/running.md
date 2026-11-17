@@ -115,6 +115,18 @@ Text logs show the complete error message once and omit the Go error type and UU
 Failures before logging is configured use a bootstrap ECS logger; startup errors
 include the same diagnostic fields as backend errors.
 
+Unexpected Go panics during an HTTP request are logged at ERROR with their cause
+and stack trace in the backend's stderr output. For Compose, read them with:
+
+```sh
+docker compose logs -f server
+```
+
+For a local binary, they appear in the terminal running the backend. The IDE's
+SQL console only shows queries executed by the IDE, not backend Go errors.
+Ordinary returned errors still need explicit handling; panic recovery cannot
+catch ignored error values or panics in separate goroutines.
+
 ## Everyday commands
 
 ```sh
