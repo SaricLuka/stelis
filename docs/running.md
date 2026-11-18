@@ -74,7 +74,8 @@ from that directory.
 
 ## Log format
 
-The backend writes logs to stderr. Set `STELIS_LOG_LEVEL` to `debug`, `info`
+The backend writes logs to stdout so IDE consoles use their normal text color.
+In text format, only level labels are colored. Set `STELIS_LOG_LEVEL` to `debug`, `info`
 (default), `warn`, or `error` to choose the minimum level.
 Choose the format with `STELIS_LOG_FORMAT`:
 
@@ -116,7 +117,7 @@ Failures before logging is configured use a bootstrap ECS logger; startup errors
 include the same diagnostic fields as backend errors.
 
 Unexpected Go panics during an HTTP request are logged at ERROR with their cause
-and stack trace in the backend's stderr output. For Compose, read them with:
+and stack trace in the backend's stdout output. For Compose, read them with:
 
 ```sh
 docker compose logs -f server

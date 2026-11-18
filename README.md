@@ -271,7 +271,7 @@ The first enabled `Log()` call generates a time-ordered UUID v7 using
 `error.id` and available through `err.UUID()`. Later log calls reuse that ID;
 errors filtered out by the log level do not receive an ID.
 The backend entry point loads an optional `.env` from the working directory without
-replacing existing environment variables, then configures logs on stderr at the minimum
+replacing existing environment variables, then configures logs on stdout at the minimum
 `STELIS_LOG_LEVEL` (`info` by default; also `debug`, `warn`, or `error`). `STELIS_LOG_FORMAT=text` selects `time - level - [session-id] - message`
 with colored levels and unlabeled values; a missing session ID appears as `[]`. The default
 `ecs` selects newline-delimited ECS 9.5.0 JSON. Events use `@timestamp`, `log.level`, `message`,

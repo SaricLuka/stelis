@@ -14,12 +14,12 @@ import (
 
 func main() {
 	// Bootstrap logging is available even if environment or logger setup fails.
-	logging.Bootstrap(os.Stderr)
+	logging.Bootstrap(os.Stdout)
 	if err := envfile.Load(".env"); err != nil {
 		serror.New("Load environment", err).Log()
 		os.Exit(1)
 	}
-	if err := logging.Configure(os.Stderr); err != nil {
+	if err := logging.Configure(os.Stdout); err != nil {
 		serror.New("Configure logging", err).Log()
 		os.Exit(1)
 	}
