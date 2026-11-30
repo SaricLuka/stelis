@@ -3,16 +3,16 @@ module github.com/SaricLuka/stelis
 go 1.27.2
 
 require (
+	charm.land/bubbles/v2 v2.2.1 // TUI components
+	charm.land/bubbletea/v2 v2.1.0 // TUI
+	charm.land/lipgloss/v2 v2.0.6 // TUI styling
 	github.com/danielgtaylor/huma/v2 v2.39.1 // OpenAPI
 	github.com/go-playground/validator/v10 v10.30.6 // Shared input validation
 )
 
 require (
-	charm.land/bubbles/v2 v2.2.1 // indirect; Bubble Tea components
-	charm.land/bubbletea/v2 v2.1.0 // indirect; TUI
 	charm.land/glamour/v2 v2.0.1 // indirect; Markdown rendering in TUI
 	charm.land/huh/v2 v2.0.3 // indirect; Interactive TUI
-	charm.land/lipgloss/v2 v2.0.6 // indirect; Bubble Tea styling
 	github.com/alecthomas/chroma/v2 v2.14.0 // indirect
 	github.com/atotto/clipboard v0.1.4 // indirect
 	github.com/aymerick/douceur v0.2.0 // indirect
@@ -47,6 +47,7 @@ require (
 	github.com/mitchellh/hashstructure/v2 v2.0.2 // indirect
 	github.com/muesli/cancelreader v0.2.2 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
+	github.com/sahilm/fuzzy v0.1.3 // indirect
 	github.com/subosito/gotenv v1.6.0 // Local .env loading
 	github.com/xo/terminfo v1.0.0 // indirect
 	github.com/yuin/goldmark v1.7.8 // indirect

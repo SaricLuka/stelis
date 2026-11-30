@@ -2,13 +2,18 @@ package tui
 
 import (
 	"context"
-	"log/slog"
+	"errors"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/SaricLuka/stelis/tui/internal/screens"
 )
 
-// Run keeps the TUI placeholder alive until cancellation.
-// Terminal screens will be implemented here in a future change.
+// Run starts the terminal UI and waits for it to exit or for ctx to be canceled.
 func Run(ctx context.Context) error {
-	slog.Info("TUI is not implemented yet", "version", Version())
-	<-ctx.Done()
-	return nil
+	_, err := tea.NewProgram(screens.New(ctx), tea.WithContext(ctx)).Run()
+	if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(err, ctxErr) {
+		return nil
+	}
+	return err
 }
