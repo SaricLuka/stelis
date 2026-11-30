@@ -7,6 +7,11 @@ See [Running Stelis](docs/running.md) for startup, logs, shutdown, and database
 setup commands. Copy `.env.example` to `.env` and edit it for your environment;
 application defaults live in Go, and no YAML configuration is needed.
 
+Run the terminal UI from the project root with `go run ./cmd/tui`.
+Use ↑/↓ or W/S to move, Enter, →, or D to select, and Esc, ←, or A to go back.
+Press Ctrl+C to quit.
+Check health queries the local backend at `http://127.0.0.1:3611`.
+
 ## Project structure
 
 ```text
@@ -36,6 +41,7 @@ internal/
     chat.go           Chat model identifiers, titles, and message validation
 cmd/
   server/main.go      Backend entry point and process lifecycle
+  tui/main.go         Standalone terminal UI entry point
 server/
   VERSION             Backend version embedded at build time
   version.go          Public backend Version() accessor
@@ -86,7 +92,13 @@ server/
 tui/
   VERSION             Frontend version embedded at build time
   version.go          Public frontend Version() accessor
-  tui.go              Public TUI startup API (currently a placeholder)
+  tui.go              Public TUI startup API
+  internal/
+    backend/          HTTP health check and default backend address
+    screens/          Root navigation and individual screen models
+      main.go         Main menu model, items, and shortcuts
+      layout.go       Shared header, body, and footer rendering
+    theme/            Shared accent style for terminal screens
 scripts/              Build, development, and PostgreSQL setup scripts
 docs/                 Project documentation
 ```
@@ -98,10 +110,10 @@ configuration and wires dependencies; HTTP setup belongs in
 entry point calls `server.Run(ctx)` and cancels it when the process receives a
 shutdown signal. The HTTP server drains active requests for up to five seconds.
 The backend and TUI packages embed their own `VERSION` files, so runtime version
-files are not required. The TUI package remains a placeholder with no executable
-entry point.
-TUI implementation packages belong under `tui/internal`
-when implemented.
+files are not required. The terminal UI entry point calls `tui.Run(ctx)`, and
+TUI implementation packages live under `tui/internal`.
+Each screen defines its header and body in its own file and can add shortcuts
+after the shared Quit and Back columns in the footer.
 
 Conversation logic lives in `chat`, and runtime AI integrations live in `provider`.
 Add further responsibility-specific packages, such as `storage`, when they have
