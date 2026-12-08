@@ -5,41 +5,126 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/SaricLuka/stelis/tui/internal/command"
+	"github.com/SaricLuka/stelis/tui/internal/command/builtin"
 	"github.com/SaricLuka/stelis/tui/internal/components"
+	"github.com/SaricLuka/stelis/tui/internal/config"
+	"github.com/SaricLuka/stelis/tui/internal/theme"
 )
+
+type screen interface {
+	Init() tea.Cmd
+	Update(tea.Msg) (screen, tea.Cmd)
+	View() components.ScreenView
+	commandScreen() command.Screen
+}
+
+type appearanceChanged struct{}
 
 // model routes input to the active screen and handles terminal-wide events.
 type model struct {
-	active tea.Model
-	size   tea.WindowSizeMsg
+	active     screen
+	size       tea.WindowSizeMsg
+	appearance *theme.Appearance
+	prompt     *command.Prompt
+	commands   command.Catalog
 }
 
 // New returns the terminal model with the main screen open.
-func New(ctx context.Context) tea.Model {
-	return &model{active: newMainMenu(ctx), size: tea.WindowSizeMsg{Width: 80, Height: 24}}
+func New(ctx context.Context, settings config.Config, save func(config.Config) error) *model {
+	appearance := &theme.Appearance{HighContrast: settings.Theme == config.HighContrastTheme}
+	setTheme := func(mode config.Theme) error {
+		updated := settings
+		updated.Theme = mode
+		if err := save(updated); err != nil {
+			return err
+		}
+		settings = updated
+		appearance.HighContrast = mode == config.HighContrastTheme
+		return nil
+	}
+	return &model{
+		active:     newMainMenu(ctx, appearance),
+		size:       tea.WindowSizeMsg{Width: 80, Height: 24},
+		appearance: appearance,
+		commands:   builtin.Catalog(setTheme),
+	}
 }
 
-func (m *model) Init() tea.Cmd { return m.active.Init() }
+func (m *model) Init() tea.Cmd {
+	return tea.Batch(m.active.Init(), m.layout().Resize())
+}
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if key, ok := msg.(tea.KeyPressMsg); ok && components.Quit.Matches(key) {
+		return m, tea.Quit
+	}
+	cmd := m.route(msg)
+	return m, tea.Batch(cmd, m.layout().Resize())
+}
+
+func (m *model) route(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.size = msg
+		if m.prompt != nil {
+			m.prompt.Resize(msg.Width)
+		}
+		return nil
 	case tea.KeyPressMsg:
-		if components.Quit.Matches(msg) {
-			return m, tea.Quit
+		if m.prompt != nil {
+			appearance := *m.appearance
+			closePrompt, cmd := m.prompt.HandleKey(msg)
+			if closePrompt {
+				m.prompt = nil
+			}
+			if *m.appearance != appearance {
+				// Huh rebuilds its cached group view on Update, even at the same size.
+				return tea.Batch(cmd, m.updateActive(appearanceChanged{}))
+			}
+			return cmd
+		}
+		if command.Open.Matches(msg) {
+			m.prompt = command.NewPrompt(m.commands, m.active.commandScreen(), m.appearance, m.size.Width)
+			return m.prompt.Focus()
+		}
+	case tea.PasteMsg:
+		if m.prompt != nil {
+			return m.prompt.UpdateInput(msg)
 		}
 	}
 
-	next, cmd := m.active.Update(msg)
-	if next == m.active {
-		return m, cmd
-	}
-
-	// Bubble Tea sends resize events when the terminal changes, so size each screen on entry too.
-	var resize tea.Cmd
-	m.active, resize = next.Update(m.size)
-	return m, tea.Batch(cmd, resize, m.active.Init())
+	return m.updateActive(msg)
 }
 
-func (m *model) View() tea.View { return m.active.View() }
+func (m *model) updateActive(msg tea.Msg) tea.Cmd {
+	scope := m.active.commandScreen()
+	next, cmd := m.active.Update(msg)
+	if next != m.active {
+		m.prompt = nil
+		m.active = next
+		return tea.Batch(cmd, m.active.Init())
+	}
+	if m.prompt == nil {
+		return cmd
+	}
+	if m.active.commandScreen() != scope {
+		// Opening or closing a confirmation can change scope within the same screen.
+		m.prompt = nil
+		return cmd
+	}
+	// Background messages can update a screen while its keyboard input goes to the prompt.
+	return tea.Batch(cmd, m.prompt.UpdateInput(msg))
+}
+
+func (m *model) layout() components.ScreenLayout {
+	view := m.active.View()
+	if m.prompt != nil {
+		panel := m.prompt.Panel()
+		return view.Layout(*m.appearance, m.size, &panel)
+	}
+	view.Footer = append(view.Footer, command.Open)
+	return view.Layout(*m.appearance, m.size, nil)
+}
+
+func (m *model) View() tea.View { return m.layout().Render() }

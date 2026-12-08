@@ -2,6 +2,8 @@
 package theme
 
 import (
+	"image/color"
+
 	"charm.land/huh/v2"
 	"charm.land/lipgloss/v2"
 )
@@ -11,23 +13,81 @@ const (
 	secondaryColor = "70" // xterm-256 jade green
 )
 
-// Primary applies the shared highlight color to text.
-var Primary = lipgloss.NewStyle().Foreground(lipgloss.Color(primaryColor))
-
 const (
 	FlowerPrompt = "🌸 "
 	PromptIndent = "   "
 )
 
-// LoginForm pairs wine-colored fields with a jade cursor.
-var LoginForm = huh.ThemeFunc(func(isDark bool) *huh.Styles {
-	styles := huh.ThemeCharm(isDark)
-	styles.Focused.Base = styles.Focused.Base.BorderForeground(Primary.GetForeground())
-	styles.Focused.Title = Primary.Bold(true)
+var Foreground = color.White
+
+// Appearance holds the style preference for one TUI run.
+type Appearance struct {
+	HighContrast bool
+}
+
+func (a Appearance) CanvasBackground() color.Color {
+	if a.HighContrast {
+		return color.Black
+	}
+	return lipgloss.Color("#140E18")
+}
+
+func (a Appearance) Text() lipgloss.Style {
+	if a.HighContrast {
+		return lipgloss.NewStyle().Foreground(Foreground).Background(color.Black)
+	}
+	return lipgloss.NewStyle()
+}
+
+func (a Appearance) Accent() lipgloss.Style {
+	if a.HighContrast {
+		return a.Text().Bold(true)
+	}
+	return lipgloss.NewStyle().Foreground(lipgloss.Color(primaryColor))
+}
+
+func (a Appearance) Selection() lipgloss.Style {
+	if a.HighContrast {
+		return lipgloss.NewStyle().Foreground(color.Black).Background(Foreground).Bold(true)
+	}
+	return a.Accent()
+}
+
+// LoginForm styles the focused input and preserves Huh's focus indicator.
+func (a *Appearance) LoginForm(isDark bool) *huh.Styles {
+	styles := a.Form(isDark)
+	accent := a.Accent()
+	styles.Focused.Base = styles.Focused.Base.BorderForeground(accent.GetForeground())
+	styles.Focused.Title = accent.Bold(true)
 	styles.Blurred.Title = styles.Focused.Title
 	// Replace the text input's indent with a flower only on the focused field.
-	styles.Focused.TextInput.Prompt = Primary.Transform(func(string) string { return FlowerPrompt })
-	styles.Focused.TextInput.Text = Primary
-	styles.Focused.TextInput.Cursor = lipgloss.NewStyle().Foreground(lipgloss.Color(secondaryColor))
+	styles.Focused.TextInput.Prompt = accent.Transform(func(string) string { return FlowerPrompt })
+	if !a.HighContrast {
+		input := lipgloss.NewStyle().Foreground(lipgloss.Color(secondaryColor))
+		styles.Focused.TextInput.Text = input
+		styles.Focused.TextInput.Cursor = input
+	}
 	return styles
-})
+}
+
+// Form styles Huh inputs and confirmations for the active appearance.
+func (a *Appearance) Form(bool) *huh.Styles {
+	if !a.HighContrast {
+		return huh.ThemeCharm(true)
+	}
+	styles := huh.ThemeBase(true)
+	text, accent, selection := a.Text(), a.Accent(), a.Selection()
+	for _, field := range []*huh.FieldStyles{&styles.Focused, &styles.Blurred} {
+		field.Base = field.Base.BorderForeground(Foreground)
+		field.Title = accent
+		field.ErrorMessage = field.ErrorMessage.Inherit(accent)
+		field.ErrorIndicator = field.ErrorIndicator.Inherit(accent)
+		field.TextInput.Text = text
+		field.TextInput.Placeholder = text
+		field.TextInput.Prompt = text
+		field.TextInput.Cursor = lipgloss.NewStyle().Foreground(Foreground)
+		field.FocusedButton = selection.Padding(0, 2).MarginRight(1)
+		field.BlurredButton = text.Padding(0, 2).MarginRight(1)
+	}
+	return styles
+}

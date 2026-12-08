@@ -13,6 +13,7 @@ import (
 	"github.com/SaricLuka/stelis/internal/contracts"
 	"github.com/SaricLuka/stelis/internal/models"
 	"github.com/SaricLuka/stelis/tui/internal/backend"
+	"github.com/SaricLuka/stelis/tui/internal/command"
 	"github.com/SaricLuka/stelis/tui/internal/components"
 )
 
@@ -47,18 +48,25 @@ func (c savedChat) FilterValue() string {
 type chatsScreen struct {
 	menu    *mainMenu
 	token   string
-	items   list.Model
+	items   components.MenuList
 	status  string
-	confirm *huh.Form
+	confirm *components.FittedForm
 }
 
 func newChatsScreen(menu *mainMenu, token string) *chatsScreen {
 	return &chatsScreen{
 		menu:   menu,
 		token:  token,
-		items:  components.NewMenuList([]list.Item{newChat}, 1),
+		items:  components.NewMenuList([]list.Item{newChat}, menu.appearance, components.ListMove),
 		status: "Loading chats…",
 	}
+}
+
+func (s *chatsScreen) commandScreen() command.Screen {
+	if s.confirm != nil {
+		return command.Logout
+	}
+	return command.Chats
 }
 
 func (s *chatsScreen) Init() tea.Cmd {
@@ -68,12 +76,8 @@ func (s *chatsScreen) Init() tea.Cmd {
 	}
 }
 
-func (s *chatsScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		const surroundingRows = 7 // Header, spacing, status, and footer.
-		s.items.SetSize(msg.Width, max(1, msg.Height-surroundingRows))
-	case chatsResult:
+func (s *chatsScreen) Update(msg tea.Msg) (screen, tea.Cmd) {
+	if msg, ok := msg.(chatsResult); ok {
 		return s.onChatsLoaded(msg)
 	}
 	if s.confirm != nil {
@@ -92,12 +96,10 @@ func (s *chatsScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return s, nil
 		}
 	}
-	var cmd tea.Cmd
-	s.items, cmd = s.items.Update(msg)
-	return s, cmd
+	return s, s.items.Update(msg)
 }
 
-func (s *chatsScreen) onChatsLoaded(result chatsResult) (tea.Model, tea.Cmd) {
+func (s *chatsScreen) onChatsLoaded(result chatsResult) (screen, tea.Cmd) {
 	if result.screen != s {
 		return s, nil
 	}
@@ -123,17 +125,14 @@ func (s *chatsScreen) onChatsLoaded(result chatsResult) (tea.Model, tea.Cmd) {
 	return s, s.items.SetItems(items)
 }
 
-func (s *chatsScreen) View() tea.View {
+func (s *chatsScreen) View() components.ScreenView {
 	if s.confirm != nil {
-		return s.logoutView().Render()
+		return s.logoutView()
 	}
-	body := s.items.View()
-	if s.status != "" {
-		body += "\n" + s.status
-	}
-	return (components.ScreenView{
+	return components.ScreenView{
 		Header: "Chats",
-		Body:   body,
+		Status: s.status,
 		Footer: []components.FooterItem{components.Quit, components.Back, components.Select, components.ListMove},
-	}).Render()
+		Widget: &s.items,
+	}
 }

@@ -15,7 +15,15 @@ import (
 	"github.com/SaricLuka/stelis/internal/models"
 	"github.com/SaricLuka/stelis/tui/internal/backend"
 	"github.com/SaricLuka/stelis/tui/internal/components"
+	"github.com/SaricLuka/stelis/tui/internal/config"
+	"github.com/SaricLuka/stelis/tui/internal/theme"
 )
+
+func newTestModel(t *testing.T) *model {
+	m := New(t.Context(), config.Config{Theme: config.StelisTheme}, func(config.Config) error { return nil })
+	m.Init()
+	return m
+}
 
 func press(m *model, code rune) tea.Cmd {
 	_, cmd := m.Update(tea.KeyPressMsg{Code: code})
@@ -23,7 +31,7 @@ func press(m *model, code rune) tea.Cmd {
 }
 
 func TestReopenHealthFromMenu(t *testing.T) {
-	m := New(t.Context()).(*model)
+	m := newTestModel(t)
 	menu := m.active.(*mainMenu)
 	press(m, tea.KeyDown)
 	press(m, tea.KeyEnter)
@@ -44,7 +52,7 @@ func TestReopenHealthFromMenu(t *testing.T) {
 }
 
 func TestLoginChecksServerFirst(t *testing.T) {
-	m := New(t.Context()).(*model)
+	m := newTestModel(t)
 	menu := m.active
 	if press(m, tea.KeyEnter) == nil {
 		t.Fatal("selecting Login should start a health check")
@@ -84,7 +92,7 @@ func TestLoginFormValidation(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			m := New(t.Context()).(*model)
+			m := newTestModel(t)
 			press(m, tea.KeyEnter)
 			m.Update(loginHealthChecked{screen: m.active.(*loginScreen)})
 			m.Update(tea.PasteMsg{Content: tt.username})
@@ -107,7 +115,7 @@ func TestLoginSendsPasswordAsEntered(t *testing.T) {
 	}))
 	defer server.Close()
 
-	m := New(t.Context()).(*model)
+	m := newTestModel(t)
 	m.active.(*mainMenu).client = backend.NewClient(server.URL)
 	press(m, tea.KeyEnter)
 	m.Update(loginHealthChecked{screen: m.active.(*loginScreen)})
@@ -129,7 +137,7 @@ func TestLoginSendsPasswordAsEntered(t *testing.T) {
 }
 
 func TestLoginFlowerFollowsFocus(t *testing.T) {
-	m := New(t.Context()).(*model)
+	m := newTestModel(t)
 	press(m, tea.KeyEnter)
 	m.Update(loginHealthChecked{screen: m.active.(*loginScreen)})
 
@@ -137,7 +145,7 @@ func TestLoginFlowerFollowsFocus(t *testing.T) {
 		t.Helper()
 		view := m.View().Content
 		username, _, found := strings.Cut(view, "Password")
-		if !found || strings.Count(view, "🌸") != 1 || strings.Contains(username, "🌸") != wantUsername {
+		if !found || strings.Count(view, theme.FlowerPrompt) != 1 || strings.Contains(username, theme.FlowerPrompt) != wantUsername {
 			t.Fatalf("unexpected login focus indicator:\n%s", view)
 		}
 	}
@@ -150,7 +158,7 @@ func TestLoginFlowerFollowsFocus(t *testing.T) {
 }
 
 func TestSavedChatsAndLogout(t *testing.T) {
-	m := New(t.Context()).(*model)
+	m := newTestModel(t)
 	menu := m.active.(*mainMenu)
 	chats := newChatsScreen(menu, "sample-token")
 	m.active = chats
@@ -190,7 +198,7 @@ func TestSavedChatsAndLogout(t *testing.T) {
 }
 
 func TestEmptyListAndExpiredSession(t *testing.T) {
-	m := New(t.Context()).(*model)
+	m := newTestModel(t)
 	menu := m.active.(*mainMenu)
 	chats := newChatsScreen(menu, "sample-token")
 	m.active = chats

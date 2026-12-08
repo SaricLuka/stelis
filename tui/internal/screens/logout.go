@@ -20,13 +20,11 @@ type logoutCompleted struct {
 
 func (s *chatsScreen) askLogout() tea.Cmd {
 	confirm := huh.NewConfirm().Key(logoutField)
-	s.confirm = huh.NewForm(huh.NewGroup(confirm)).
-		WithWidth(s.items.Width()).
-		WithShowHelp(false)
+	s.confirm = components.NewFittedForm(huh.ThemeFunc(s.menu.appearance.Form), confirm)
 	return s.confirm.Init()
 }
 
-func (s *chatsScreen) updateLogout(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (s *chatsScreen) updateLogout(msg tea.Msg) (screen, tea.Cmd) {
 	if result, ok := msg.(logoutCompleted); ok {
 		if result.screen != s {
 			return s, nil
@@ -45,10 +43,6 @@ func (s *chatsScreen) updateLogout(msg tea.Msg) (tea.Model, tea.Cmd) {
 		s.confirm = nil
 		return s, nil
 	}
-	if size, ok := msg.(tea.WindowSizeMsg); ok {
-		s.confirm.WithWidth(size.Width)
-	}
-
 	_, cmd := s.confirm.Update(msg)
 	if s.confirm.State != huh.StateCompleted {
 		return s, cmd
@@ -67,5 +61,8 @@ func (s *chatsScreen) logoutView() components.ScreenView {
 	if s.confirm.State == huh.StateCompleted {
 		return components.ScreenView{Header: "Log out?", Body: "Logging out…"}
 	}
-	return components.ScreenView{Header: "Log out?", Body: s.confirm.View()}
+	return components.ScreenView{
+		Header: "Log out?",
+		Widget: s.confirm,
+	}
 }

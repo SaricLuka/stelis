@@ -7,7 +7,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/SaricLuka/stelis/tui/internal/backend"
+	"github.com/SaricLuka/stelis/tui/internal/command"
 	"github.com/SaricLuka/stelis/tui/internal/components"
+	"github.com/SaricLuka/stelis/tui/internal/theme"
 )
 
 const (
@@ -17,23 +19,27 @@ const (
 )
 
 type mainMenu struct {
-	ctx    context.Context
-	client backend.Client
-	items  list.Model
+	ctx        context.Context
+	client     backend.Client
+	items      components.MenuList
+	appearance *theme.Appearance
 }
 
-func newMainMenu(ctx context.Context) *mainMenu {
+func newMainMenu(ctx context.Context, appearance *theme.Appearance) *mainMenu {
 	items := []list.Item{login, health, settings}
 	return &mainMenu{
-		ctx:    ctx,
-		client: backend.NewClient(backend.DefaultURL),
-		items:  components.NewMenuList(items, len(items)),
+		ctx:        ctx,
+		client:     backend.NewClient(backend.DefaultURL),
+		items:      components.NewMenuList(items, appearance, components.ListMove),
+		appearance: appearance,
 	}
 }
 
+func (*mainMenu) commandScreen() command.Screen { return command.Main }
+
 func (*mainMenu) Init() tea.Cmd { return nil }
 
-func (m *mainMenu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (m *mainMenu) Update(msg tea.Msg) (screen, tea.Cmd) {
 	if key, ok := msg.(tea.KeyPressMsg); ok && components.Select.Matches(key) {
 		switch m.items.SelectedItem() {
 		case login:
@@ -44,15 +50,14 @@ func (m *mainMenu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return &settingsScreen{menu: m}, nil
 		}
 	}
-	var cmd tea.Cmd
-	m.items, cmd = m.items.Update(msg)
-	return m, cmd
+	return m, m.items.Update(msg)
 }
 
-func (m *mainMenu) View() tea.View {
-	return (components.ScreenView{
-		Header: "Welcome to Stelis!",
-		Body:   m.items.View(),
-		Footer: []components.FooterItem{components.Quit, components.Select, components.ListMove},
-	}).Render()
+func (m *mainMenu) View() components.ScreenView {
+	return components.ScreenView{
+		Header:      "Welcome to Stelis!",
+		Footer:      []components.FooterItem{components.Quit, components.Select, components.ListMove},
+		MinBodyRows: len(m.items.Items()),
+		Widget:      &m.items,
+	}
 }

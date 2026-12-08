@@ -11,6 +11,7 @@ import (
 	"github.com/SaricLuka/stelis/internal/contracts"
 	"github.com/SaricLuka/stelis/internal/validations"
 	"github.com/SaricLuka/stelis/tui/internal/backend"
+	"github.com/SaricLuka/stelis/tui/internal/command"
 	"github.com/SaricLuka/stelis/tui/internal/components"
 	"github.com/SaricLuka/stelis/tui/internal/theme"
 )
@@ -37,11 +38,12 @@ type loginScreen struct {
 	menu   *mainMenu
 	keys   *huh.KeyMap
 	cancel context.CancelFunc
-	form   *huh.Form
-	width  int
+	form   *components.FittedForm
 	retry  bool
 	status string
 }
+
+func (*loginScreen) commandScreen() command.Screen { return command.Login }
 
 func (s *loginScreen) Init() tea.Cmd {
 	s.retry = false
@@ -67,21 +69,13 @@ func (s *loginScreen) newForm() tea.Cmd {
 		Validate(components.FieldValidator(validations.Password))
 
 	s.keys = huh.NewDefaultKeyMap()
-	s.form = huh.NewForm(huh.NewGroup(username, password)).
-		WithTheme(theme.LoginForm).
-		WithKeyMap(s.keys).
-		WithShowHelp(false).
-		WithWidth(s.width)
+	s.form = components.NewFittedForm(huh.ThemeFunc(s.menu.appearance.LoginForm), username, password)
+	s.form.WithKeyMap(s.keys)
 	return s.form.Init()
 }
 
-func (s *loginScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (s *loginScreen) Update(msg tea.Msg) (screen, tea.Cmd) {
 	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		s.width = msg.Width
-		if s.form != nil {
-			s.form.WithWidth(s.width)
-		}
 	case tea.KeyPressMsg:
 		if components.BackEsc.Matches(msg) {
 			s.stopRequest()
@@ -149,7 +143,7 @@ func (s *loginScreen) submit() tea.Cmd {
 	}
 }
 
-func (s *loginScreen) View() tea.View {
+func (s *loginScreen) View() components.ScreenView {
 	view := components.ScreenView{
 		Header: string(login),
 		Body:   s.status,
@@ -157,10 +151,8 @@ func (s *loginScreen) View() tea.View {
 	}
 	switch {
 	case s.form != nil:
-		if view.Body != "" {
-			view.Body += "\n\n"
-		}
-		view.Body += s.form.View()
+		view.MinBodyRows = 2
+		view.Widget = s.form
 		view.Footer = append(view.Footer, components.InputNavigation(s.keys.Input))
 	case s.retry:
 		view.Footer = append(view.Footer, loginRetry)
@@ -169,5 +161,5 @@ func (s *loginScreen) View() tea.View {
 			view.Body = "Checking server health…"
 		}
 	}
-	return view.Render()
+	return view
 }

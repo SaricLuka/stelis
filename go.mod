@@ -7,6 +7,8 @@ require (
 	charm.land/bubbletea/v2 v2.1.0 // TUI
 	charm.land/huh/v2 v2.0.3 // TUI forms and confirmations
 	charm.land/lipgloss/v2 v2.0.6 // TUI styling
+	github.com/charmbracelet/ultraviolet v0.0.0-20261008173134-6b8d4baf91b4 // TUI cell rendering
+	github.com/charmbracelet/x/ansi v0.11.9 // TUI character widths
 	github.com/danielgtaylor/huma/v2 v2.39.1 // OpenAPI
 	github.com/go-playground/validator/v10 v10.30.6 // Shared input validation
 )
@@ -18,8 +20,6 @@ require (
 	github.com/aymerick/douceur v0.2.0 // indirect
 	github.com/catppuccin/go v0.2.0 // indirect
 	github.com/charmbracelet/colorprofile v0.4.3 // indirect
-	github.com/charmbracelet/ultraviolet v0.0.0-20261008173134-6b8d4baf91b4 // indirect
-	github.com/charmbracelet/x/ansi v0.11.9 // indirect
 	github.com/charmbracelet/x/exp/ordered v0.1.0 // indirect
 	github.com/charmbracelet/x/exp/slice v0.0.0-20250327172914-2fdc97757edf // indirect
 	github.com/charmbracelet/x/exp/strings v0.0.0-20240722160745-212f7b056ed0 // indirect

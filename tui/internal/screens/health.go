@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/SaricLuka/stelis/tui/internal/command"
 	"github.com/SaricLuka/stelis/tui/internal/components"
 )
 
@@ -21,6 +22,8 @@ type healthScreen struct {
 	status string
 	cancel context.CancelFunc
 }
+
+func (*healthScreen) commandScreen() command.Screen { return command.Health }
 
 func (s *healthScreen) Init() tea.Cmd {
 	ctx, cancel := context.WithCancel(s.menu.ctx)
@@ -40,7 +43,7 @@ func (s *healthScreen) Init() tea.Cmd {
 	}
 }
 
-func (s *healthScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (s *healthScreen) Update(msg tea.Msg) (screen, tea.Cmd) {
 	switch msg := msg.(type) {
 	case healthResult:
 		if msg.screen == s {
@@ -56,10 +59,10 @@ func (s *healthScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return s, nil
 }
 
-func (s *healthScreen) View() tea.View {
-	return (components.ScreenView{
+func (s *healthScreen) View() components.ScreenView {
+	return components.ScreenView{
 		Footer: []components.FooterItem{components.Quit, components.Back},
 		Header: string(health),
 		Body:   s.status,
-	}).Render()
+	}
 }

@@ -6,6 +6,7 @@ import (
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // FooterItem supplies a label for the screen footer.
@@ -39,4 +40,27 @@ func (n InputNavigation) String() string {
 	return "Next: " + strings.Join(n.Next.Keys(), "/") +
 		" · Previous: " + n.Prev.Help().Key +
 		" · Submit: " + n.Submit.Help().Key
+}
+
+// shortcutLabels keeps each shortcut together when it fits on a row.
+func shortcutLabels(items []FooterItem, width int) string {
+	const separator = " │ "
+	var rows []string
+	var row string
+	for _, item := range items {
+		label := item.String()
+		switch {
+		case row == "":
+			row = label
+		case lipgloss.Width(row+separator+label) <= width:
+			row += separator + label
+		default:
+			rows = append(rows, lipgloss.Wrap(row, width, ""))
+			row = label
+		}
+	}
+	if row != "" {
+		rows = append(rows, lipgloss.Wrap(row, width, ""))
+	}
+	return strings.Join(rows, "\n")
 }
