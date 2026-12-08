@@ -10,7 +10,15 @@ application defaults live in Go, and no YAML configuration is needed.
 Run the terminal UI from the project root with `go run ./cmd/tui`.
 Use ↑/↓ or W/S to move, Enter, →, or D to select, and Esc, ←, or A to go back.
 Press Ctrl+C to quit.
-Check health queries the local backend at `http://127.0.0.1:3611`.
+Login and Check health use the local backend at `http://127.0.0.1:3611`.
+Selecting Login checks server availability first. If the check fails, press
+Enter to retry or Esc to go back. In the login form, use Tab to advance and
+Shift+Tab to go back a field. Enter advances from username and submits from
+password. Esc returns to the welcome menu. After signing in, the list shows
+`+ start new chat` followed by saved chat titles.
+Creating and opening chats from this list are planned. Back from the chat list
+opens a logout prompt. Use ←/→ to choose and Enter to confirm. The login
+session is kept in memory for the current TUI run.
 
 ## Project structure
 
@@ -94,10 +102,10 @@ tui/
   version.go          Public frontend Version() accessor
   tui.go              Public TUI startup API
   internal/
-    backend/          HTTP health check and default backend address
+    backend/          HTTP client for health, login, logout, and saved chats
+    components/       Shared layout, menus, shortcuts, and form validation
     screens/          Root navigation and individual screen models
-      main.go         Main menu model, items, and shortcuts
-      layout.go       Shared header, body, and footer rendering
+      main.go         Main menu model and choices
     theme/            Shared accent style for terminal screens
 scripts/              Build, development, and PostgreSQL setup scripts
 docs/                 Project documentation
@@ -141,8 +149,8 @@ out of logs.
 and frontend import these definitions directly, without aliases in feature
 packages. For example, a Go frontend can decode `/api-connections` into
 `contracts.Connections` and submit `contracts.ConnectionSettings` when creating
-or updating a connection. Before validating TUI input, trim it to match the HTTP
-normalization and pass the shared request to `validations.Struct`.
+or updating a connection. Pass shared requests to `validations.Struct` for
+struct validation.
 
 Huma's `Body` wrappers, path parameter binding, validation resolver, and HTTP
 error conversion remain in backend adapters. Frontends consume the JSON body,
@@ -196,8 +204,8 @@ HTTP middleware trims surrounding Unicode whitespace from query values and every
 JSON string value, including nested values and passwords, before Huma validates
 them. Internal whitespace is preserved. Object keys, URL paths, headers, and
 non-JSON bodies are unchanged. JSON bodies are limited to 1 MiB before trimming,
-matching Huma's default, and numbers retain their precision. The TUI should trim
-input before calling the shared rules to match the HTTP behavior.
+matching Huma's default, and numbers retain their precision. The TUI validates
+and sends login input as entered.
 
 ## PostgreSQL setup
 

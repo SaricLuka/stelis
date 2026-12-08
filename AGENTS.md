@@ -42,8 +42,22 @@
 - Return precise messages for independent failures, including separate username length and character checks. Keep the bcrypt password limit in bytes, not Unicode character count.
 - Use `*httpinput.Input[BodyType]` for Huma handlers with validated struct bodies; Huma calls its shared resolver automatically. Do not duplicate resolver/error-conversion code in feature handlers.
 - Keep Huma error conversion in `server/internal/httpinput` and input normalization in `server/internal/httpserver`. Do not put HTTP concerns in shared validation rules or application services.
-- The HTTP middleware trims surrounding Unicode whitespace from query values and JSON strings, including passwords, before validation. Match that normalization in TUI input flows before calling shared rules.
+- The HTTP middleware trims surrounding Unicode whitespace from query values and JSON strings, including passwords, before server-side validation.
 - Keep `doc` descriptions accurate: Huma does not derive OpenAPI constraints from go-playground tags. Test rule behavior alongside each validation package and HTTP error behavior at the adapter/handler boundary.
+
+# Terminal UI
+
+- Use Charm Huh for forms and confirmations and Bubbles for lists. Reuse shared screen styling and let the components handle focus, field navigation, validation display, and submission.
+- Give each screen its own file and keep its keys, commands, and loading and error state there. Keep the root Bubble Tea model focused on active-screen routing and global events.
+- Keep screen models and navigation in `tui/internal/screens`. Keep reusable layout, shortcuts, list rendering, and form adapters in `tui/internal/components`. Components must not depend on screen models.
+- Use DTOs from `internal/contracts` and rules from `internal/validations` directly. Keep request completion messages private to the screen that handles them.
+- Use `components.FieldValidator` to adapt shared string rules to Huh and display their messages together.
+- Validate and submit login credentials as entered. Leave HTTP normalization to the server.
+- Use the same key bindings for input and footer labels.
+- Keep HTTP headers, status checks, and JSON decoding in `backend/client.go`. Keep endpoint methods in their feature files. Use lowercase, unpunctuated Go errors and add user-facing context in the screen.
+- Run backend calls in Bubble Tea commands. Scope completion messages to the screen instance that started the request so late replies cannot update a reopened screen.
+- Comment on non-obvious library behavior and constraints, such as measuring terminal columns or sanitizing text from the server. Use descriptive names and straightforward control flow for the rest.
+- Check backend availability when the user selects Login. Open the credentials form only after the health check succeeds and provide Retry and Back on failure.
 
 # Change workflow
 
