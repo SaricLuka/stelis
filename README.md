@@ -9,7 +9,8 @@ application defaults live in Go, and no YAML configuration is needed.
 
 Run the terminal UI from the project root with `go run ./cmd/tui`.
 Use ↑/↓ or W/S to move, Enter, →, or D to select, and Esc, ←, or A to go back.
-Press Ctrl+C to quit.
+The TUI fills the terminal and keeps shortcuts along the bottom. Press Ctrl+C
+to quit and restore the shell view.
 Login and Check health use the local backend at `http://127.0.0.1:3611`.
 Selecting Login checks server availability first. If the check fails, press
 Enter to retry or Esc to go back. In the login form, use Tab to advance and
@@ -19,6 +20,32 @@ password. Esc returns to the welcome menu. After signing in, the list shows
 Creating and opening chats from this list are planned. Back from the chat list
 opens a logout prompt. Use ←/→ to choose and Enter to confirm. The login
 session is kept in memory for the current TUI run.
+
+Press Ctrl+X to open commands from any screen. The suggestions list appears on
+the right, or below the input on narrow terminals. Use ↑/↓ to highlight a
+match, Tab to complete it, Enter to run the command, and Esc to close the
+prompt. Run `/help` for the current screen's commands or `/help theme` for
+theme usage. Use `/theme high-contrast` for black and white or `/theme stelis`
+for purple accents on a near-black plum background.
+
+The TUI creates a JSON config file on first launch:
+
+- Linux uses `~/.config/stelis/tui.json`, or `$XDG_CONFIG_HOME/stelis/tui.json` when set.
+- macOS uses `~/Library/Application Support/stelis/tui.json`.
+- Windows uses `%APPDATA%\stelis\tui.json`.
+
+The file starts with `{"theme": "stelis"}`. The `/theme` command saves
+your choice, and the next launch loads it.
+
+### Adding a TUI command
+
+Add a file under `tui/internal/command/builtin/` and register its constructor
+in that package's `catalog.go`. The command defines its name, usage, screen
+scope, and execution logic. Use `Screens: []command.Screen{command.Login}`
+for a Login-only command or leave the list empty for a global command.
+Add a `Choices` function for argument completion. Pass callbacks into the
+constructor for actions owned by another part of the TUI, as `/theme` does
+for saving settings.
 
 ## Project structure
 
@@ -103,10 +130,13 @@ tui/
   tui.go              Public TUI startup API
   internal/
     backend/          HTTP client for health, login, logout, and saved chats
-    components/       Shared layout, menus, shortcuts, and form validation
+    command/          Slash command catalog, screen scopes, prompt, and completion
+      builtin/        Built-in command definitions, one file per command
+    components/       Shared layout, lists, forms, panels, and shortcuts
+    config/           Per-user JSON settings for the TUI
     screens/          Root navigation and individual screen models
       main.go         Main menu model and choices
-    theme/            Shared accent style for terminal screens
+    theme/            Default and high-contrast terminal styles
 scripts/              Build, development, and PostgreSQL setup scripts
 docs/                 Project documentation
 ```
