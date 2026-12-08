@@ -5,6 +5,7 @@ go 1.27.2
 require (
 	charm.land/bubbles/v2 v2.2.1 // TUI components
 	charm.land/bubbletea/v2 v2.1.0 // TUI
+	charm.land/huh/v2 v2.0.3 // TUI forms and confirmations
 	charm.land/lipgloss/v2 v2.0.6 // TUI styling
 	github.com/danielgtaylor/huma/v2 v2.39.1 // OpenAPI
 	github.com/go-playground/validator/v10 v10.30.6 // Shared input validation
@@ -12,7 +13,6 @@ require (
 
 require (
 	charm.land/glamour/v2 v2.0.1 // indirect; Markdown rendering in TUI
-	charm.land/huh/v2 v2.0.3 // indirect; Interactive TUI
 	github.com/alecthomas/chroma/v2 v2.14.0 // indirect
 	github.com/atotto/clipboard v0.1.4 // indirect
 	github.com/aymerick/douceur v0.2.0 // indirect

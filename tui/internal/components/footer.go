@@ -1,0 +1,42 @@
+package components
+
+import (
+	"strings"
+
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/huh/v2"
+)
+
+// FooterItem supplies a label for the screen footer.
+type FooterItem interface{ String() string }
+
+// Shortcut keeps a key binding and its footer label together.
+type Shortcut struct{ binding key.Binding }
+
+func NewShortcut(label, keysLabel string, keys ...string) Shortcut {
+	return Shortcut{key.NewBinding(key.WithKeys(keys...), key.WithHelp(keysLabel, label))}
+}
+
+func (c Shortcut) String() string {
+	help := c.binding.Help()
+	return help.Desc + ": " + help.Key
+}
+
+func (c Shortcut) Matches(msg tea.KeyPressMsg) bool { return key.Matches(msg, c.binding) }
+
+var (
+	Quit    = NewShortcut("Quit", "Ctrl+C", "ctrl+c")
+	Back    = NewShortcut("Back", "Esc/←/A", "esc", "left", "a", "A")
+	BackEsc = NewShortcut("Back", "Esc", "esc")
+	Select  = NewShortcut("Select", "Enter/→/D", "enter", "right", "d", "D")
+)
+
+// InputNavigation describes the keys Huh uses to move between text fields and submit.
+type InputNavigation huh.InputKeyMap
+
+func (n InputNavigation) String() string {
+	return "Next: " + strings.Join(n.Next.Keys(), "/") +
+		" · Previous: " + n.Prev.Help().Key +
+		" · Submit: " + n.Submit.Help().Key
+}

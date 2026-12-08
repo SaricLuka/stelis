@@ -4,66 +4,42 @@ import (
 	"context"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/SaricLuka/stelis/tui/internal/components"
 )
 
-type screen string
-
-const (
-	mainScreen screen = ""
-	login      screen = "Login"
-	health     screen = "Check health"
-	settings   screen = "Settings"
-)
-
+// model routes input to the active screen and handles terminal-wide events.
 type model struct {
-	ctx      context.Context
-	active   screen
-	main     mainMenu
-	login    loginScreen
-	health   healthScreen
-	settings settingsScreen
+	active tea.Model
+	size   tea.WindowSizeMsg
 }
 
 // New returns the terminal model with the main screen open.
 func New(ctx context.Context) tea.Model {
-	return model{ctx: ctx, main: newMainMenu()}
+	return &model{active: newMainMenu(ctx), size: tea.WindowSizeMsg{Width: 80, Height: 24}}
 }
 
-func (model) Init() tea.Cmd { return nil }
+func (m *model) Init() tea.Cmd { return m.active.Init() }
 
-func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
-	case healthResult:
-		m.health.update(msg)
+	case tea.WindowSizeMsg:
+		m.size = msg
 	case tea.KeyPressMsg:
-		switch msg.String() {
-		case "ctrl+c":
+		if components.Quit.Matches(msg) {
 			return m, tea.Quit
-		case "esc", "left", "a", "A":
-			m.active = mainScreen
-		default:
-			if m.active == mainScreen {
-				selected, cmd := m.main.update(msg)
-				m.active = selected
-				if selected == health {
-					cmd = m.health.start(m.ctx)
-				}
-				return m, cmd
-			}
 		}
 	}
-	return m, nil
+
+	next, cmd := m.active.Update(msg)
+	if next == m.active {
+		return m, cmd
+	}
+
+	// Bubble Tea sends resize events when the terminal changes, so size each screen on entry too.
+	var resize tea.Cmd
+	m.active, resize = next.Update(m.size)
+	return m, tea.Batch(cmd, resize, m.active.Init())
 }
 
-func (m model) View() tea.View {
-	switch m.active {
-	case login:
-		return m.login.view().render()
-	case health:
-		return m.health.view().render()
-	case settings:
-		return m.settings.view().render()
-	default:
-		return m.main.view().render()
-	}
-}
+func (m *model) View() tea.View { return m.active.View() }
