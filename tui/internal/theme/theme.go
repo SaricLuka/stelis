@@ -53,8 +53,8 @@ func (a Appearance) Selection() lipgloss.Style {
 	return a.Accent()
 }
 
-// LoginForm styles the focused input and preserves Huh's focus indicator.
-func (a *Appearance) LoginForm(isDark bool) *huh.Styles {
+// CredentialsForm styles the focused input and preserves Huh's focus indicator.
+func (a *Appearance) CredentialsForm(isDark bool) *huh.Styles {
 	styles := a.Form(isDark)
 	accent := a.Accent()
 	styles.Focused.Base = styles.Focused.Base.BorderForeground(accent.GetForeground())

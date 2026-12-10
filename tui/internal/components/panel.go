@@ -26,7 +26,8 @@ func (p Panel) layout(appearance theme.Appearance, width, height, minBody int) (
 	hints := shortcutLabels(p.Shortcuts, width)
 
 	if width >= sidebarMinWidth && height >= 4 {
-		return width - panelSidebarWidth - panelGap, joinBlocks(input, clipLines(hints, width, height-1-minBody))
+		// Keep the command shortcuts visible even when the screen body needs more rows.
+		return width - panelSidebarWidth - panelGap, joinBlocks(input, clipLines(hints, width, max(1, height-1-minBody)))
 	}
 
 	// Keep two detail rows if possible, then reserve space for the screen body.

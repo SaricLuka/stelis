@@ -16,6 +16,12 @@ const DefaultURL = "http://127.0.0.1:3611"
 // ErrUnauthorized means the backend rejected the credentials or session.
 var ErrUnauthorized = errors.New("the server rejected authentication")
 
+type responseStatusError int
+
+func (err responseStatusError) Error() string {
+	return fmt.Sprintf("the server returned HTTP %d", int(err))
+}
+
 // Client sends requests to the Stelis backend.
 type Client struct {
 	baseURL string
@@ -61,7 +67,7 @@ func (c Client) request(ctx context.Context, method, path, token string, body io
 	}
 	if resp.StatusCode != wantStatus {
 		// Response bodies can contain details that should never appear in the terminal.
-		return fmt.Errorf("the server returned HTTP %d", resp.StatusCode)
+		return responseStatusError(resp.StatusCode)
 	}
 	if output == nil {
 		return nil

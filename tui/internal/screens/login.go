@@ -55,21 +55,25 @@ func (s *loginScreen) Init() tea.Cmd {
 	}
 }
 
-func (s *loginScreen) newForm() tea.Cmd {
-	username := huh.NewInput().
+func credentialInputs() (username, password *huh.Input) {
+	username = huh.NewInput().
 		Title("Username").
 		Key(usernameField).
 		Prompt(theme.PromptIndent).
 		Validate(components.FieldValidator(validations.Username))
-	password := huh.NewInput().
+	password = huh.NewInput().
 		Title("Password").
 		Key(passwordField).
 		Prompt(theme.PromptIndent).
 		EchoMode(huh.EchoModePassword).
 		Validate(components.FieldValidator(validations.Password))
+	return username, password
+}
 
+func (s *loginScreen) newForm() tea.Cmd {
+	username, password := credentialInputs()
 	s.keys = huh.NewDefaultKeyMap()
-	s.form = components.NewFittedForm(huh.ThemeFunc(s.menu.appearance.LoginForm), username, password)
+	s.form = components.NewFittedForm(huh.ThemeFunc(s.menu.appearance.CredentialsForm), username, password)
 	s.form.WithKeyMap(s.keys)
 	return s.form.Init()
 }

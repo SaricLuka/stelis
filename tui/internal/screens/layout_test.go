@@ -42,7 +42,11 @@ func TestMainMenuUsesTerminalHeight(t *testing.T) {
 		m.Update(size)
 		view := m.View()
 		rows := checkScreenDimensions(t, view, size.Width, size.Height)
-		for _, label := range []string{"Login", "Check health", "Settings"} {
+		labels := []string{"Login", "Check health", "Settings"}
+		if size.Height > 4 {
+			labels = append(labels, "Register")
+		}
+		for _, label := range labels {
 			if !strings.Contains(view.Content, label) {
 				t.Fatalf("%q missing from %dx%d menu", label, size.Width, size.Height)
 			}

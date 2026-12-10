@@ -12,6 +12,7 @@ type Screen string
 const (
 	Main     Screen = "main"
 	Login    Screen = "login"
+	Register Screen = "register"
 	Health   Screen = "health"
 	Settings Screen = "settings"
 	Chats    Screen = "chats"
