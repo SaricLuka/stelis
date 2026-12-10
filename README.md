@@ -24,12 +24,13 @@ Creating and opening chats from this list are planned. Back from the chat list
 opens a logout prompt. Use ←/→ to choose and Enter to confirm. The login
 session is kept in memory for the current TUI run.
 
-Press Ctrl+X to open commands from any screen. The suggestions list appears on
-the right, or below the input on narrow terminals. Use ↑/↓ to highlight a
-match, Tab to complete it, Enter to run the command, and Esc to close the
-prompt. Run `/help` for the current screen's commands or `/help theme` for
-theme usage. Use `/theme high-contrast` for black and white or `/theme stelis`
-for purple accents on a near-black plum background.
+Press Ctrl+X to open commands from any screen. Up to three suggestions appear
+below the input. The footer shows the highlighted match and total, such as
+`2/6`. Use ↑/↓ to scroll through matches, Tab to complete the highlighted
+match, Enter to run the command, and Esc to close the prompt. Run `/help` for
+the current screen's commands or `/help theme` for theme usage. Use
+`/theme high-contrast` for black and white or `/theme stelis` for purple
+accents on a near-black plum background.
 
 The TUI creates a JSON config file on first launch:
 

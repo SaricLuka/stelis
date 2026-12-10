@@ -1,6 +1,7 @@
 package command
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"unicode"
@@ -150,19 +151,30 @@ func (p *Prompt) Focus() tea.Cmd { return p.input.Focus() }
 
 func (p *Prompt) Value() string { return p.input.Value() }
 
+type suggestionPosition struct {
+	selected int
+	total    int
+}
+
+func (p suggestionPosition) String() string {
+	return fmt.Sprintf("%d/%d", p.selected, p.total)
+}
+
 func (p *Prompt) Panel() components.Panel {
-	panel := components.Panel{
-		Input:     p.input.View(),
-		Heading:   "Suggestions",
-		Shortcuts: []components.FooterItem{move, run, complete, closePrompt},
-	}
+	panel := components.Panel{Input: p.input.View()}
+	total := len(p.suggestions.Items())
 	switch {
 	case p.output.Heading != "":
 		panel.Heading, panel.Lines = p.output.Heading, p.output.Lines
-	case len(p.suggestions.Items()) == 0:
+	case total == 0:
 		panel.Lines = []string{"No matches"}
 	default:
 		panel.Options = &p.suggestions
+		panel.Shortcuts = append(panel.Shortcuts, suggestionPosition{
+			selected: p.suggestions.Index() + 1,
+			total:    total,
+		})
 	}
+	panel.Shortcuts = append(panel.Shortcuts, move, run, complete, closePrompt)
 	return panel
 }

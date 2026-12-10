@@ -32,11 +32,9 @@ type ScreenView struct {
 // ScreenLayout allocates the same rows for sizing widgets and rendering them.
 type ScreenLayout struct {
 	widget               ScreenWidget
-	sidebar              *Panel
 	appearance           theme.Appearance
 	width, height        int
-	bodyWidth, bodyTop   int
-	bodyRows, widgetRows int
+	bodyTop, widgetRows  int
 	header, body, status string
 	footer               string
 }
@@ -48,14 +46,10 @@ func (v ScreenView) Layout(appearance theme.Appearance, size tea.WindowSizeMsg, 
 		appearance: appearance,
 		width:      width,
 		height:     height,
-		bodyWidth:  width,
 	}
 	minBody := max(1, v.MinBodyRows)
 	if panel != nil {
-		layout.bodyWidth, layout.footer = panel.layout(appearance, width, height, minBody)
-		if layout.bodyWidth < width {
-			layout.sidebar = panel
-		}
+		layout.footer = panel.layout(appearance, width, height, minBody)
 	} else {
 		// Leave room for one row of shortcuts even if the body needs the full terminal.
 		footerRows := height - min(minBody, height-1)
@@ -81,14 +75,12 @@ func (v ScreenView) Layout(appearance theme.Appearance, size tea.WindowSizeMsg, 
 		layout.bodyTop++
 		rows--
 	}
-	layout.bodyRows = rows
-
 	messageRows := rows
 	if v.Widget != nil {
 		messageRows = max(0, rows-minBody)
 	}
-	layout.body = wrapLines(v.Body, layout.bodyWidth, messageRows)
-	layout.status = wrapLines(v.Status, layout.bodyWidth, messageRows-blockRows(layout.body))
+	layout.body = wrapLines(v.Body, width, messageRows)
+	layout.status = wrapLines(v.Status, width, messageRows-blockRows(layout.body))
 	layout.widgetRows = rows - blockRows(layout.body) - blockRows(layout.status)
 	return layout
 }
@@ -97,7 +89,7 @@ func (l ScreenLayout) Resize() tea.Cmd {
 	if l.widget == nil {
 		return nil
 	}
-	return l.widget.Resize(l.bodyWidth, max(1, l.widgetRows))
+	return l.widget.Resize(l.width, max(1, l.widgetRows))
 }
 
 func (l ScreenLayout) Render() tea.View {
@@ -105,10 +97,6 @@ func (l ScreenLayout) Render() tea.View {
 		lipgloss.NewLayer(l.header),
 		lipgloss.NewLayer(l.renderBody()).Y(l.bodyTop),
 		lipgloss.NewLayer(l.footer).Y(l.height - blockRows(l.footer)),
-	}
-	if l.sidebar != nil {
-		sidebar := l.sidebar.results(panelSidebarWidth, l.bodyRows, l.appearance)
-		layers = append(layers, lipgloss.NewLayer(sidebar).X(l.bodyWidth+panelGap).Y(l.bodyTop))
 	}
 	canvas := uv.NewScreenBuffer(l.width, l.height)
 	// Match Lip Gloss's column widths for emoji and other multi-rune glyphs.
@@ -142,7 +130,7 @@ func fillDefaultColors(canvas uv.ScreenBuffer, background color.Color) {
 func (l ScreenLayout) renderBody() string {
 	content := ""
 	if l.widget != nil && l.widgetRows > 0 {
-		content = clipLines(l.widget.View(), l.bodyWidth, l.widgetRows)
+		content = clipLines(l.widget.View(), l.width, l.widgetRows)
 	}
 	return joinBlocks(l.body, content, l.status)
 }

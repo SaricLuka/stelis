@@ -199,21 +199,80 @@ func TestCommandsLeaveFormsAndScreenUpdatesIntact(t *testing.T) {
 
 func TestCommandPanelLayout(t *testing.T) {
 	m := newTestModel(t)
+	for _, name := range []string{"aa", "bb", "cc", "dd"} {
+		m.commands = append(m.commands, command.Command{Name: name})
+	}
 	openCommands(m)
 	for _, width := range []int{80, 46, 10} {
-		m.Update(tea.WindowSizeMsg{Width: width, Height: 20})
-		content := m.View().Content
-		var sidebar bool
-		for _, line := range strings.Split(content, "\n") {
-			if lipgloss.Width(line) > width {
-				t.Fatalf("command panel line exceeds %d columns: %q", width, line)
+		resizeScreen(m, width, 20)
+		view := m.View()
+		rows := checkScreenDimensions(t, view, width, 20)
+		input := -1
+		for i, row := range rows {
+			if strings.TrimSpace(ansi.Strip(row)) == "/" {
+				input = i
+				break
 			}
-			sidebar = sidebar || strings.Contains(line, "Login") && strings.Contains(line, "Suggestions")
 		}
-		if sidebar != (width >= 64) || !strings.Contains(content, "/help") {
-			t.Fatalf("unexpected layout at width %d:\n%s", width, content)
+		if input < 0 || input+3 >= len(rows) {
+			t.Fatalf("command input has no room for suggestions at width %d", width)
+		}
+		for i, name := range []string{"/aa", "/bb", "/cc"} {
+			if !strings.Contains(rows[input+1+i], name) {
+				t.Fatalf("expected %s on row %d at width %d", name, input+1+i, width)
+			}
+		}
+		if strings.Contains(view.Content, "/dd") {
+			t.Fatalf("fourth suggestion visible at width %d", width)
 		}
 	}
+
+	resizeScreen(m, 80, 20)
+	for range 3 {
+		press(m, tea.KeyDown)
+	}
+	if content := m.View().Content; !strings.Contains(content, theme.FlowerPrompt+"/dd") ||
+		!strings.Contains(content, "/help") || !strings.Contains(content, "/theme") ||
+		strings.Contains(content, "/cc") {
+		t.Fatal("Down should scroll to the next three suggestions")
+	}
+	press(m, tea.KeyUp)
+	if !strings.Contains(m.View().Content, theme.FlowerPrompt+"/cc") {
+		t.Fatal("Up should scroll back to the previous suggestions")
+	}
+	resizeScreen(m, 80, 3)
+	if !strings.Contains(m.View().Content, theme.FlowerPrompt+"/cc") {
+		t.Fatal("resizing should keep the selected suggestion visible")
+	}
+	press(m, tea.KeyTab)
+	if got := m.prompt.Value(); got != "cc" {
+		t.Fatalf("Tab completed %q, want the selected suggestion", got)
+	}
+}
+
+func TestCommandFooterShowsSuggestionPosition(t *testing.T) {
+	m := newTestModel(t)
+	assertFooter := func(first string) {
+		t.Helper()
+		view := ansi.Strip(m.View().Content)
+		footer := view[strings.LastIndexByte(view, '\n')+1:]
+		if !strings.HasPrefix(footer, first+" │ ") {
+			t.Fatalf("footer starts with %q, want %q", footer, first)
+		}
+	}
+
+	openCommands(m)
+	assertFooter("1/2")
+	press(m, tea.KeyDown)
+	assertFooter("2/2")
+	typeText(m, "h")
+	assertFooter("1/1")
+	typeText(m, "z")
+	assertFooter("Move: ↑ or ↓")
+	press(m, tea.KeyBackspace)
+	typeText(m, "elp")
+	press(m, tea.KeyEnter)
+	assertFooter("Move: ↑ or ↓")
 }
 
 func TestCommandTheme(t *testing.T) {
