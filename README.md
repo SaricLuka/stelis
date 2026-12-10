@@ -11,7 +11,10 @@ Run the terminal UI from the project root with `go run ./cmd/tui`.
 Use ↑/↓ or W/S to move, Enter, →, or D to select, and Esc, ←, or A to go back.
 The TUI fills the terminal and keeps shortcuts along the bottom. Press Ctrl+C
 to quit and restore the shell view.
-Login and Check health use the local backend at `http://127.0.0.1:3611`.
+Login, Check health, and Register use the local backend at `http://127.0.0.1:3611`.
+Register is the last main-menu option. Enter a username, password, and matching
+confirmation to create an account. Successful registration returns to the menu
+with Login selected.
 Selecting Login checks server availability first. If the check fails, press
 Enter to retry or Esc to go back. In the login form, use Tab to advance and
 Shift+Tab to go back a field. Enter advances from username and submits from
@@ -129,7 +132,7 @@ tui/
   version.go          Public frontend Version() accessor
   tui.go              Public TUI startup API
   internal/
-    backend/          HTTP client for health, login, logout, and saved chats
+    backend/          HTTP client for health, registration, sessions, and saved chats
     command/          Slash command catalog, screen scopes, prompt, and completion
       builtin/        Built-in command definitions, one file per command
     components/       Shared layout, lists, forms, panels, and shortcuts
