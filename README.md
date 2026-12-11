@@ -19,10 +19,22 @@ Selecting Login checks server availability first. If the check fails, press
 Enter to retry or Esc to go back. In the login form, use Tab to advance and
 Shift+Tab to go back a field. Enter advances from username and submits from
 password. Esc returns to the welcome menu. After signing in, the list shows
-`+ start new chat` followed by saved chat titles.
-Creating and opening chats from this list are planned. Back from the chat list
-opens a logout prompt. Use ←/→ to choose and Enter to confirm. The login
-session is kept in memory for the current TUI run.
+`+ start new chat` followed by saved chat titles. For a first chat, create an API
+connection through `POST /api-connections`, then use Ctrl+X on the chat list to
+run `/default-provider` and `/default-model`. Select **+ start new chat** to
+start with those defaults, or select a saved chat to open its history. Type a
+message and press Enter to send. Use PgUp and PgDn to scroll through messages
+and Esc to return to the chat list.
+
+Inside a chat, use Ctrl+X and run `/provider` or `/model` to change that chat's
+selection. Changing the provider connection clears the model so you can select
+one for the new connection. The selected provider receives the saved
+conversation history with the next message. Use `/model <model-id>` or
+`/default-model <model-id>` to enter an ID directly.
+
+Back from the chat list opens a logout prompt. Use ←/→ to choose and Enter to
+confirm. Signing in saves the session so the TUI can reopen your chats while
+it is valid. Logging out removes the saved session.
 
 Press Ctrl+X to open commands from any screen. Up to three suggestions appear
 below the input. The footer shows the highlighted match and total, such as
@@ -38,8 +50,12 @@ The TUI creates a JSON config file on first launch:
 - macOS uses `~/Library/Application Support/stelis/tui.json`.
 - Windows uses `%APPDATA%\stelis\tui.json`.
 
-The file starts with `{"theme": "stelis"}`. The `/theme` command saves
-your choice, and the next launch loads it.
+The file starts with `{"theme": "stelis"}`. It stores your theme, and under
+`accounts` it stores each signed-in account's `defaultChat` and per-chat
+choices by chat ID. Each choice stores an API connection ID and a model ID.
+The file also stores the current username and bearer session token. The TUI
+writes it with owner-only permissions on Unix. The server stores conversation
+history and manages API credentials.
 
 ### Adding a TUI command
 
@@ -49,7 +65,8 @@ scope, and execution logic. Use `Screens: []command.Screen{command.Login}`
 for a Login-only command or leave the list empty for a global command.
 Add a `Choices` function for argument completion. Pass callbacks into the
 constructor for actions owned by another part of the TUI, as `/theme` does
-for saving settings.
+for saving settings. Commands that belong to a screen instance can be supplied
+by that screen's `commands()` method.
 
 ## Project structure
 
@@ -64,7 +81,7 @@ internal/
     auth.go           Login/registration credentials and login token response
     apiconnection.go  Connection settings and connection/provider/protocol arrays
     admin.go          Role changes, provider creation, and admin response arrays
-    chat.go           Chat creation, new messages, and chat/message/model arrays
+    chat.go           Chat targets, creation, new messages, and chat/message/model arrays
     health.go         Backend health/version response
   envfile/            Optional .env loading that preserves environment overrides
   logging/            ECS JSON and text logger configuration
@@ -133,7 +150,7 @@ tui/
   version.go          Public frontend Version() accessor
   tui.go              Public TUI startup API
   internal/
-    backend/          HTTP client for health, registration, sessions, and saved chats
+    backend/          HTTP client for health, registration, sessions, connections, and chats
     command/          Slash command catalog, screen scopes, prompt, and completion
       builtin/        Built-in command definitions, one file per command
     components/       Shared layout, lists, forms, panels, and shortcuts
@@ -538,7 +555,7 @@ missing resources return HTTP 404. Clients cannot submit message roles or user I
 | GET | `/chats` | Optional `before` chat ID and `limit` (default 50, maximum 100) | 200, chat array |
 | DELETE | `/chats/{id}` | None | 204 |
 | GET | `/chats/{id}/messages` | Optional `after` message ID and `limit` (default 100, maximum 200) | 200, message array |
-| POST | `/chats/{id}/messages` | `{"content":"Hello"}` | 201, user message followed by assistant reply |
+| POST | `/chats/{id}/messages` | `{"content":"Hello"}`, optionally with `"target":{"connectionId":2,"model":"other-model"}` | 201, user message followed by assistant reply |
 
 Login loads all saved API keys for the new session; logout clears them. Keys use
 the login session's expiry (24 hours by default). The account password
@@ -550,7 +567,10 @@ sticky routing for this in-memory implementation.
 After login, list the selected connection's models, create a chat using an
 available text model, and post a message. Chat lists are newest ID first; message
 history is oldest ID first. Continue pagination using the last returned ID.
-Empty lists return `[]`. The selected connection and model stay fixed for that chat.
+Empty lists return `[]`. Sending a message uses the chat's original connection
+and model by default. A message's optional target selects an owned connection
+and model for that turn. The TUI saves target overrides locally and includes them
+when sending. The original connection remains the chat's database association.
 Chat titles are optional, limited to 200 characters. Model identifiers are limited
 to 200 ASCII letters/digits or `._:/-`, beginning with a letter or digit.
 

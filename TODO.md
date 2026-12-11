@@ -20,7 +20,7 @@
 - [ ] Add explicit generation cancellation endpoints and UI controls.
 - [ ] Add generation status checks for pending, completed, failed, and cancelled replies.
 - [x] Create, list, reopen through message history, and delete chats with ownership checks.
-- [ ] Show messages, replies, loading states, and errors.
+- [x] Show messages, replies, loading states, and errors.
 
 - [ ] Test auth success/failure, permissions, news, APIs, service failures, uploads, and mobile layouts; record expected/actual results.
 - [ ] Document requirements, dependencies, config, database setup, installation, and startup in README.
