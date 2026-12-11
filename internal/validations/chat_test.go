@@ -12,10 +12,10 @@ func TestChatRules(t *testing.T) {
 		value any
 		valid bool
 	}{
-		{contracts.ChatSettings{ConnectionID: 1, Model: "model-1.0"}, true},
-		{contracts.ChatSettings{ConnectionID: 0, Model: "model"}, false},
-		{contracts.ChatSettings{ConnectionID: 1, Model: "../?key=secret"}, false},
-		{contracts.ChatSettings{ConnectionID: 1, Model: "model", Title: strings.Repeat("ž", 201)}, false},
+		{contracts.ChatSettings{ChatTarget: contracts.ChatTarget{ConnectionID: 1, Model: "model-1.0"}}, true},
+		{contracts.ChatSettings{ChatTarget: contracts.ChatTarget{ConnectionID: 0, Model: "model"}}, false},
+		{contracts.ChatSettings{ChatTarget: contracts.ChatTarget{ConnectionID: 1, Model: "../?key=secret"}}, false},
+		{contracts.ChatSettings{ChatTarget: contracts.ChatTarget{ConnectionID: 1, Model: "model"}, Title: strings.Repeat("ž", 201)}, false},
 		{contracts.NewMessage{Content: "Explain Go"}, true},
 		{contracts.NewMessage{Content: "\u2003 "}, false},
 		{contracts.NewMessage{Content: "hi\x00"}, false},

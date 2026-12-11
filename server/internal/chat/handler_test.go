@@ -73,11 +73,13 @@ type fakeAI struct {
 	err     error
 	calls   int
 	history []models.Message
+	model   string
 }
 
-func (a *fakeAI) Reply(_ context.Context, _ apiconnection.RuntimeConnection, _ string, history []models.Message) (string, error) {
+func (a *fakeAI) Reply(_ context.Context, _ apiconnection.RuntimeConnection, model string, history []models.Message) (string, error) {
 	a.calls++
 	a.history = history
+	a.model = model
 	return "Answer", a.err
 }
 
@@ -91,6 +93,8 @@ func TestChatHTTP(t *testing.T) {
 		name, method, path, body            string
 		repoErr, resolveErr, aiErr, saveErr error
 		status, aiCalls, saves              int
+		connection                          int64
+		model                               string
 	}{
 		{name: "list", method: "GET", path: "/chats", status: 200},
 		{name: "create", method: "POST", path: "/chats", body: `{"connectionId":12,"model":"example"}`, status: 201},
@@ -99,7 +103,10 @@ func TestChatHTTP(t *testing.T) {
 		{name: "delete", method: "DELETE", path: "/chats/1", status: 204},
 		{name: "unowned delete", method: "DELETE", path: "/chats/1", repoErr: ErrNotFound, status: 404},
 		{name: "unowned messages", method: "GET", path: "/chats/1/messages", repoErr: ErrNotFound, status: 404},
-		{name: "send", method: "POST", path: "/chats/1/messages", body: `{"content":"Hello"}`, status: 201, aiCalls: 1, saves: 1},
+		{name: "send", method: "POST", path: "/chats/1/messages", body: `{"content":"Hello"}`, status: 201, aiCalls: 1, saves: 1, model: "example"},
+		{name: "switch provider and model", method: "POST", path: "/chats/1/messages", body: `{"content":"Hello","target":{"connectionId":27,"model":"other/model"}}`, status: 201, aiCalls: 1, saves: 1, connection: 27, model: "other/model"},
+		{name: "unowned target", method: "POST", path: "/chats/1/messages", body: `{"content":"Hello","target":{"connectionId":27,"model":"other/model"}}`, resolveErr: apiconnection.ErrNotFound, status: 404, connection: 27},
+		{name: "incomplete target", method: "POST", path: "/chats/1/messages", body: `{"content":"Hello","target":{"connectionId":27}}`, status: 422},
 		{name: "unowned send", method: "POST", path: "/chats/1/messages", body: `{"content":"Hello"}`, repoErr: ErrNotFound, status: 404},
 		{name: "locked", method: "POST", path: "/chats/1/messages", body: `{"content":"Hello"}`, resolveErr: apiconnection.ErrLoginRequired, status: 401},
 		{name: "upstream failure", method: "POST", path: "/chats/1/messages", body: `{"content":"Hello"}`, aiErr: provider.ErrUpstream, status: 502, aiCalls: 1},
@@ -137,8 +144,15 @@ func TestChatHTTP(t *testing.T) {
 			if repo.user != 0 && repo.user != 42 {
 				t.Fatal("owner not forwarded")
 			}
-			if resolver.user != 0 && (resolver.user != 42 || resolver.id != 12) {
+			connection := test.connection
+			if connection == 0 {
+				connection = 12
+			}
+			if resolver.user != 0 && (resolver.user != 42 || resolver.id != connection) {
 				t.Fatal("connection ownership not forwarded")
+			}
+			if test.model != "" && ai.model != test.model {
+				t.Fatalf("sent to model %q, want %q", ai.model, test.model)
 			}
 			if test.name == "send" && (len(ai.history) != 1 || ai.history[0].Role != "user" || ai.history[0].Content != "Hello") {
 				t.Fatal("wrong prompt")

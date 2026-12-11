@@ -74,7 +74,11 @@ func (s *Service) Send(ctx context.Context, principal models.Principal, id int64
 	if err != nil {
 		return nil, err
 	}
-	connection, err := s.connections.Resolve(ctx, principal, chat.ConnectionID)
+	target := contracts.ChatTarget{ConnectionID: chat.ConnectionID, Model: chat.Model}
+	if input.Target != nil {
+		target = *input.Target
+	}
+	connection, err := s.connections.Resolve(ctx, principal, target.ConnectionID)
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +88,7 @@ func (s *Service) Send(ctx context.Context, principal models.Principal, id int64
 		return nil, err
 	}
 	history = append(history, models.Message{Role: "user", Content: input.Content})
-	reply, err := s.ai.Reply(ctx, connection, chat.Model, history)
+	reply, err := s.ai.Reply(ctx, connection, target.Model, history)
 	if err != nil {
 		return nil, err
 	}

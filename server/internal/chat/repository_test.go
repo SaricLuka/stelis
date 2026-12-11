@@ -71,7 +71,7 @@ func TestPostgresChatOwnershipAndTurns(t *testing.T) {
 		t.Fatal(err)
 	}
 	repo := NewRepository(db)
-	input := contracts.ChatSettings{ConnectionID: connection.ID, Model: "example", Title: "Test"}
+	input := contracts.ChatSettings{ChatTarget: contracts.ChatTarget{ConnectionID: connection.ID, Model: "example"}, Title: "Test"}
 	if _, err := repo.Create(ctx, user.ID+1, input); !errors.Is(err, ErrNotFound) {
 		t.Fatal("created chat with another user's connection", err)
 	}
