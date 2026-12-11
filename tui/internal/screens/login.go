@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
@@ -13,6 +14,7 @@ import (
 	"github.com/SaricLuka/stelis/tui/internal/backend"
 	"github.com/SaricLuka/stelis/tui/internal/command"
 	"github.com/SaricLuka/stelis/tui/internal/components"
+	"github.com/SaricLuka/stelis/tui/internal/config"
 	"github.com/SaricLuka/stelis/tui/internal/theme"
 )
 
@@ -29,9 +31,9 @@ type loginHealthChecked struct {
 }
 
 type loginCompleted struct {
-	screen *loginScreen
-	token  contracts.Token
-	err    error
+	screen  *loginScreen
+	session config.Session
+	err     error
 }
 
 type loginScreen struct {
@@ -106,7 +108,13 @@ func (s *loginScreen) Update(msg tea.Msg) (screen, tea.Cmd) {
 		}
 		s.stopRequest()
 		if msg.err == nil {
-			return newChatsScreen(s.menu, msg.token.SessionToken), nil
+			chats := newChatsScreen(s.menu, msg.session)
+			updated := s.menu.settings
+			updated.Session = &msg.session
+			if err := s.menu.saveSettings(updated); err != nil {
+				chats.sessionStatus = "Signed in. Unable to save the session for next launch."
+			}
+			return chats, nil
 		}
 		if errors.Is(msg.err, backend.ErrUnauthorized) {
 			s.status = "Wrong username or password."
@@ -143,7 +151,8 @@ func (s *loginScreen) submit() tea.Cmd {
 	s.cancel = cancel
 	return func() tea.Msg {
 		token, err := s.menu.client.Login(ctx, credentials)
-		return loginCompleted{screen: s, token: token, err: err}
+		session := config.Session{Username: strings.TrimSpace(credentials.Username), Token: token.SessionToken}
+		return loginCompleted{screen: s, session: session, err: err}
 	}
 }
 

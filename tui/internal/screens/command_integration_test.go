@@ -176,7 +176,7 @@ func TestCommandsLeaveFormsAndScreenUpdatesIntact(t *testing.T) {
 		t.Fatal("the login form should receive the password verbatim")
 	}
 
-	m.active = newChatsScreen(menu, "test-token")
+	m.active = newChatsScreen(menu, config.Session{Token: "test-token"})
 	chats := m.active.(*chatsScreen)
 	press(m, tea.KeyEsc)
 	press(m, tea.KeyRight)
@@ -339,7 +339,7 @@ func TestCommandTheme(t *testing.T) {
 
 func TestCommandThemeRefreshesConfirmationAtSameSize(t *testing.T) {
 	m := newTestModel(t)
-	chats := newChatsScreen(m.active.(*mainMenu), "test-token")
+	chats := newChatsScreen(m.active.(*mainMenu), config.Session{Token: "test-token"})
 	m.active = chats
 	resizeScreen(m, 46, 3)
 	press(m, tea.KeyEsc)

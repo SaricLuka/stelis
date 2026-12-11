@@ -9,6 +9,7 @@ import (
 	"github.com/SaricLuka/stelis/tui/internal/backend"
 	"github.com/SaricLuka/stelis/tui/internal/command"
 	"github.com/SaricLuka/stelis/tui/internal/components"
+	"github.com/SaricLuka/stelis/tui/internal/config"
 	"github.com/SaricLuka/stelis/tui/internal/theme"
 )
 
@@ -25,15 +26,27 @@ type mainMenu struct {
 	items      components.MenuList
 	appearance *theme.Appearance
 	status     string
+	settings   config.Config
+	save       func(config.Config) error
 }
 
-func newMainMenu(ctx context.Context, appearance *theme.Appearance) *mainMenu {
+func (m *mainMenu) saveSettings(settings config.Config) error {
+	if err := m.save(settings); err != nil {
+		return err
+	}
+	m.settings = settings
+	return nil
+}
+
+func newMainMenu(ctx context.Context, appearance *theme.Appearance, preferences config.Config, save func(config.Config) error) *mainMenu {
 	items := []list.Item{login, health, settings, register}
 	return &mainMenu{
 		ctx:        ctx,
 		client:     backend.NewClient(backend.DefaultURL),
 		items:      components.NewMenuList(items, appearance, components.ListMove),
 		appearance: appearance,
+		settings:   preferences,
+		save:       save,
 	}
 }
 

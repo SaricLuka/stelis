@@ -30,7 +30,7 @@ func (s *chatsScreen) updateLogout(msg tea.Msg) (screen, tea.Cmd) {
 			return s, nil
 		}
 		if result.err == nil || errors.Is(result.err, backend.ErrUnauthorized) {
-			return s.menu, nil
+			return s.finishLogout(), nil
 		}
 		s.confirm = nil
 		s.status = fmt.Sprintf("Unable to log out (%v).", result.err)
@@ -52,9 +52,26 @@ func (s *chatsScreen) updateLogout(msg tea.Msg) (screen, tea.Cmd) {
 		return s, nil
 	}
 	return s, func() tea.Msg {
-		err := s.menu.client.Logout(s.menu.ctx, s.token)
+		err := s.menu.client.Logout(s.menu.ctx, s.session.Token)
 		return logoutCompleted{screen: s, err: err}
 	}
+}
+
+func (s *chatsScreen) finishLogout() screen {
+	s.menu.status = ""
+	if err := s.forgetSession(); err != nil {
+		s.menu.status = "Logged out. Unable to remove the saved session."
+	}
+	return s.menu
+}
+
+func (s *chatsScreen) forgetSession() error {
+	if session := s.menu.settings.Session; session != nil && session.Token == s.session.Token {
+		// A later settings save must not restore a rejected or revoked token.
+		s.menu.settings.Session = nil
+		return s.menu.saveSettings(s.menu.settings)
+	}
+	return nil
 }
 
 func (s *chatsScreen) logoutView() components.ScreenView {

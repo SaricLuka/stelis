@@ -21,12 +21,13 @@ type ScreenWidget interface {
 
 // ScreenView describes a screen and any widget it contains.
 type ScreenView struct {
-	Header      string
-	Body        string
-	Status      string
-	Footer      []FooterItem
-	MinBodyRows int
-	Widget      ScreenWidget
+	Header       string
+	Body         string
+	Status       string
+	Footer       []FooterItem
+	FooterStatus string
+	MinBodyRows  int
+	Widget       ScreenWidget
 }
 
 // ScreenLayout allocates the same rows for sizing widgets and rendering them.
@@ -53,7 +54,11 @@ func (v ScreenView) Layout(appearance theme.Appearance, size tea.WindowSizeMsg, 
 	} else {
 		// Leave room for one row of shortcuts even if the body needs the full terminal.
 		footerRows := height - min(minBody, height-1)
-		layout.footer = clipLines(shortcutLabels(v.Footer, width), width, footerRows)
+		footer := v.Footer
+		if v.FooterStatus != "" {
+			footer = append(footer, footerText(v.FooterStatus))
+		}
+		layout.footer = clipLines(shortcutLabels(footer, width), width, footerRows)
 	}
 
 	rows := height - blockRows(layout.footer)

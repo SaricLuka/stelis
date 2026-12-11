@@ -11,6 +11,7 @@ import (
 
 	"github.com/SaricLuka/stelis/internal/contracts"
 	"github.com/SaricLuka/stelis/internal/models"
+	"github.com/SaricLuka/stelis/tui/internal/config"
 	"github.com/SaricLuka/stelis/tui/internal/theme"
 )
 
@@ -75,7 +76,7 @@ func TestMainMenuUsesTerminalHeight(t *testing.T) {
 
 func TestChatsUsesRemainingRows(t *testing.T) {
 	m := newTestModel(t)
-	chats := newChatsScreen(m.active.(*mainMenu), "test-token")
+	chats := newChatsScreen(m.active.(*mainMenu), config.Session{Token: "test-token"})
 	m.active = chats
 	var saved contracts.Chats
 	for i := range 12 {
@@ -124,7 +125,7 @@ func TestLoginFocusSurvivesResize(t *testing.T) {
 
 func TestLogoutAnswerSurvivesResize(t *testing.T) {
 	m := newTestModel(t)
-	chats := newChatsScreen(m.active.(*mainMenu), "test-token")
+	chats := newChatsScreen(m.active.(*mainMenu), config.Session{Token: "test-token"})
 	m.active = chats
 	press(m, tea.KeyEsc)
 	press(m, tea.KeyRight)

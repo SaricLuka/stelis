@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,8 @@ import (
 
 // DefaultURL is the local Stelis backend address.
 const DefaultURL = "http://127.0.0.1:3611"
+
+const requestTimeout = 5 * time.Second
 
 // ErrUnauthorized means the backend rejected the credentials or session.
 var ErrUnauthorized = errors.New("the server rejected authentication")
@@ -28,7 +31,6 @@ type Client struct {
 }
 
 var httpClient = &http.Client{
-	Timeout: 5 * time.Second,
 	CheckRedirect: func(*http.Request, []*http.Request) error {
 		// Keep credentials and session tokens on the configured backend.
 		return http.ErrUseLastResponse
@@ -40,7 +42,21 @@ func NewClient(baseURL string) Client {
 	return Client{baseURL: baseURL}
 }
 
-func (c Client) request(ctx context.Context, method, path, token string, body io.Reader, wantStatus int, output any) error {
+func (c Client) request(ctx context.Context, method, path, token string, wantStatus int, output any) error {
+	return c.requestWithTimeout(ctx, requestTimeout, method, path, token, nil, wantStatus, output)
+}
+
+func (c Client) postJSON(ctx context.Context, timeout time.Duration, path, token string, input any, wantStatus int, output any) error {
+	body, err := json.Marshal(input)
+	if err != nil {
+		return errors.New("unable to prepare the request body")
+	}
+	return c.requestWithTimeout(ctx, timeout, http.MethodPost, path, token, bytes.NewReader(body), wantStatus, output)
+}
+
+func (c Client) requestWithTimeout(ctx context.Context, timeout time.Duration, method, path, token string, body io.Reader, wantStatus int, output any) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, body)
 	if err != nil {
 		return errors.New("unable to prepare the request")

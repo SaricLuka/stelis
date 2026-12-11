@@ -5,8 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+
+	"github.com/SaricLuka/stelis/internal/contracts"
 )
 
 type Theme string
@@ -17,7 +20,37 @@ const (
 )
 
 type Config struct {
-	Theme Theme `json:"theme"`
+	Theme    Theme                      `json:"theme"`
+	Accounts map[string]ChatPreferences `json:"accounts,omitempty"`
+	Session  *Session                   `json:"session,omitempty"`
+}
+
+type Session struct {
+	Username string `json:"username"`
+	Token    string `json:"token"`
+}
+
+type ChatPreferences struct {
+	Default contracts.ChatTarget           `json:"defaultChat,omitzero"`
+	Chats   map[int64]contracts.ChatTarget `json:"chats,omitempty"`
+}
+
+// WithChatTarget copies the affected settings so a failed save leaves the current settings intact.
+func (c Config) WithChatTarget(username string, chatID int64, target contracts.ChatTarget) Config {
+	preferences := c.Accounts[username]
+	if chatID == 0 {
+		preferences.Default = target
+	} else {
+		chats := make(map[int64]contracts.ChatTarget, len(preferences.Chats)+1)
+		maps.Copy(chats, preferences.Chats)
+		chats[chatID] = target
+		preferences.Chats = chats
+	}
+	accounts := make(map[string]ChatPreferences, len(c.Accounts)+1)
+	maps.Copy(accounts, c.Accounts)
+	accounts[username] = preferences
+	c.Accounts = accounts
+	return c
 }
 
 type File string

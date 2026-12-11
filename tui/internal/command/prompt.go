@@ -50,7 +50,7 @@ func (p *Prompt) HandleKey(key tea.KeyPressMsg) (bool, tea.Cmd) {
 		return true, nil
 	case run.Matches(key):
 		p.output = p.commands.run(p.input.Value())
-		return p.output.Heading == "", nil
+		return p.output.Heading == "", p.output.Cmd
 	case complete.Matches(key):
 		p.complete()
 		return false, nil

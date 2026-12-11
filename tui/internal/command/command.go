@@ -4,19 +4,23 @@ package command
 import (
 	"slices"
 	"strings"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 // Screen identifies a screen for command availability.
 type Screen string
 
 const (
-	Main     Screen = "main"
-	Login    Screen = "login"
-	Register Screen = "register"
-	Health   Screen = "health"
-	Settings Screen = "settings"
-	Chats    Screen = "chats"
-	Logout   Screen = "logout"
+	Main       Screen = "main"
+	Login      Screen = "login"
+	Register   Screen = "register"
+	Health     Screen = "health"
+	Settings   Screen = "settings"
+	Chats      Screen = "chats"
+	Chat       Screen = "chat"
+	ChatPicker Screen = "chat-picker"
+	Logout     Screen = "logout"
 )
 
 // Command defines a slash command. An empty Screens list makes it available everywhere.
@@ -30,6 +34,7 @@ type Command struct {
 type Output struct {
 	Heading string
 	Lines   []string
+	Cmd     tea.Cmd
 }
 
 func Error(message string) Output {

@@ -12,6 +12,10 @@ import (
 // FooterItem supplies a label for the screen footer.
 type FooterItem interface{ String() string }
 
+type footerText string
+
+func (t footerText) String() string { return string(t) }
+
 // Shortcut keeps a key binding and its footer label together.
 type Shortcut struct{ binding key.Binding }
 

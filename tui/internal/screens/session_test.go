@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -126,7 +127,7 @@ func TestLoginSendsPasswordAsEntered(t *testing.T) {
 	for cmd := press(m, tea.KeyEnter); cmd != nil; {
 		msg := cmd()
 		if result, ok := msg.(loginCompleted); ok {
-			if result.err != nil || result.token.SessionToken != "sample-token" {
+			if result.err != nil || result.session.Token != "sample-token" {
 				t.Fatalf("login did not complete successfully: %v", result.err)
 			}
 			return
@@ -160,7 +161,7 @@ func TestLoginFlowerFollowsFocus(t *testing.T) {
 func TestSavedChatsAndLogout(t *testing.T) {
 	m := newTestModel(t)
 	menu := m.active.(*mainMenu)
-	chats := newChatsScreen(menu, "sample-token")
+	chats := newChatsScreen(menu, config.Session{Token: "sample-token"})
 	m.active = chats
 
 	page := contracts.Chats{{ID: 51, Title: "Saved chat"}, {ID: 50}}
@@ -200,7 +201,7 @@ func TestSavedChatsAndLogout(t *testing.T) {
 func TestEmptyListAndExpiredSession(t *testing.T) {
 	m := newTestModel(t)
 	menu := m.active.(*mainMenu)
-	chats := newChatsScreen(menu, "sample-token")
+	chats := newChatsScreen(menu, config.Session{Token: "sample-token"})
 	m.active = chats
 
 	m.Update(chatsResult{screen: chats, chats: contracts.Chats{}})
@@ -213,6 +214,78 @@ func TestEmptyListAndExpiredSession(t *testing.T) {
 	m.Update(loginHealthChecked{screen: check})
 	if _, ok := m.active.(*loginScreen); !ok || !strings.Contains(m.View().Content, "Sign in again.") {
 		t.Fatal("expired session should return to login")
+	}
+}
+
+func TestSavedSessionRestoresAndClears(t *testing.T) {
+	for _, expired := range []bool{false, true} {
+		name := "logout"
+		if expired {
+			name = "expiration"
+		}
+		t.Run(name, func(t *testing.T) {
+			file := config.File(filepath.Join(t.TempDir(), "tui.json"))
+			settings, err := file.LoadOrCreate()
+			if err != nil {
+				t.Fatal(err)
+			}
+			settings.Accounts = map[string]config.ChatPreferences{
+				"alex": {Default: contracts.ChatTarget{ConnectionID: 1, Model: "sample-model"}},
+			}
+			m := New(t.Context(), settings, file.Save)
+			press(m, tea.KeyEnter)
+			login := m.active.(*loginScreen)
+			m.Update(loginCompleted{screen: login, session: config.Session{Username: "alex", Token: "sample-token"}})
+			saved, err := file.LoadOrCreate()
+			if err != nil || saved.Session == nil || saved.Session.Username != "alex" || saved.Session.Token != "sample-token" {
+				t.Fatalf("expected the signed-in session to be saved, load error %v", err)
+			}
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet || r.Header.Get("Authorization") != "Bearer sample-token" {
+					t.Error("expected a GET with the restored session")
+				}
+				if r.URL.Path == "/api-connections" && !expired {
+					_, _ = w.Write([]byte(`[{"id":1,"name":"My connection"}]`))
+					return
+				}
+				if r.URL.Path != "/chats" {
+					t.Errorf("unexpected path %s", r.URL.Path)
+				}
+				if expired {
+					w.WriteHeader(http.StatusUnauthorized)
+					return
+				}
+				_, _ = w.Write([]byte(`[{"id":7,"title":"Restored chat"}]`))
+			}))
+			defer server.Close()
+
+			reopened := New(t.Context(), saved, file.Save)
+			chats := reopened.active.(*chatsScreen)
+			chats.menu.client = backend.NewClient(server.URL)
+			reopened.Update(reopened.Init()())
+			if expired {
+				if _, ok := reopened.active.(*loginScreen); !ok {
+					t.Fatal("an expired session should return to login")
+				}
+			} else {
+				if chats.session.Username != "alex" || !strings.Contains(reopened.View().Content, "Restored chat") {
+					t.Fatal("expected saved chats for the restored account")
+				}
+				if _, footer, _ := strings.Cut(reopened.View().Content, "Commands: Ctrl+X"); !strings.Contains(footer, "Default: My connection · model sample-model") {
+					t.Fatal("expected the restored footer to resolve the connection name")
+				}
+				press(reopened, tea.KeyEsc)
+				reopened.Update(logoutCompleted{screen: chats})
+				if reopened.active != chats.menu {
+					t.Fatal("successful logout should return to the menu")
+				}
+			}
+			cleared, err := file.LoadOrCreate()
+			if err != nil || cleared.Session != nil {
+				t.Fatalf("expected the saved session to be cleared, load error %v", err)
+			}
+		})
 	}
 }
 

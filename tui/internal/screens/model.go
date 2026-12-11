@@ -2,6 +2,7 @@ package screens
 
 import (
 	"context"
+	"slices"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -21,6 +22,10 @@ type screen interface {
 
 type appearanceChanged struct{}
 
+type screenCommands interface {
+	commands() command.Catalog
+}
+
 // model routes input to the active screen and handles terminal-wide events.
 type model struct {
 	active     screen
@@ -30,21 +35,25 @@ type model struct {
 	commands   command.Catalog
 }
 
-// New returns the terminal model with the main screen open.
+// New opens the saved session's chat list or the main menu.
 func New(ctx context.Context, settings config.Config, save func(config.Config) error) *model {
 	appearance := &theme.Appearance{HighContrast: settings.Theme == config.HighContrastTheme}
+	menu := newMainMenu(ctx, appearance, settings, save)
 	setTheme := func(mode config.Theme) error {
-		updated := settings
+		updated := menu.settings
 		updated.Theme = mode
-		if err := save(updated); err != nil {
+		if err := menu.saveSettings(updated); err != nil {
 			return err
 		}
-		settings = updated
 		appearance.HighContrast = mode == config.HighContrastTheme
 		return nil
 	}
+	var active screen = menu
+	if session := settings.Session; session != nil && session.Token != "" && session.Username != "" {
+		active = newChatsScreen(menu, *session)
+	}
 	return &model{
-		active:     newMainMenu(ctx, appearance),
+		active:     active,
 		size:       tea.WindowSizeMsg{Width: 80, Height: 24},
 		appearance: appearance,
 		commands:   builtin.Catalog(setTheme),
@@ -85,7 +94,11 @@ func (m *model) route(msg tea.Msg) tea.Cmd {
 			return cmd
 		}
 		if command.Open.Matches(msg) {
-			m.prompt = command.NewPrompt(m.commands, m.active.commandScreen(), m.appearance, m.size.Width)
+			commands := m.commands
+			if local, ok := m.active.(screenCommands); ok {
+				commands = slices.Concat(commands, local.commands())
+			}
+			m.prompt = command.NewPrompt(commands, m.active.commandScreen(), m.appearance, m.size.Width)
 			return m.prompt.Focus()
 		}
 	case tea.PasteMsg:
