@@ -9,6 +9,7 @@ import (
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/SaricLuka/stelis/internal/contracts"
 	"github.com/SaricLuka/stelis/internal/models"
@@ -20,10 +21,10 @@ import (
 )
 
 var (
-	chatPageUp   = components.NewShortcut("Older messages", "PgUp", "pgup")
-	chatPageDown = components.NewShortcut("Newer messages", "PgDn", "pgdown")
-	chatRetry    = components.NewShortcut("Retry", "Enter", "enter")
-	chatSend     = components.NewShortcut("Send", "Enter", "enter")
+	chatScrollUp   = components.NewShortcut("Older messages", "↑/PgUp", "up", "pgup")
+	chatScrollDown = components.NewShortcut("Newer messages", "↓/PgDn", "down", "pgdown")
+	chatRetry      = components.NewShortcut("Retry", "Enter", "enter")
+	chatSend       = components.NewShortcut("Send", "Enter", "enter")
 )
 
 type chatHistoryLoaded struct {
@@ -61,7 +62,6 @@ type chatScreen struct {
 
 func newChatScreen(chats *chatsScreen, chat models.Chat) *chatScreen {
 	transcript := viewport.New(viewport.WithWidth(1), viewport.WithHeight(1))
-	transcript.SoftWrap = true
 	return &chatScreen{chats: chats, chat: chat, content: chatContent{transcript: transcript}}
 }
 
@@ -118,6 +118,8 @@ func (s *chatScreen) newComposer() tea.Cmd {
 
 func (s *chatScreen) Update(msg tea.Msg) (screen, tea.Cmd) {
 	switch msg := msg.(type) {
+	case appearanceChanged:
+		s.content.setTranscript(s.transcriptMessages())
 	case chatHistoryLoaded:
 		if msg.screen != s || s.state != chatLoading {
 			return s, nil
@@ -160,6 +162,9 @@ func (s *chatScreen) Update(msg tea.Msg) (screen, tea.Cmd) {
 			return s.chats.expiredSession(msg.err), nil
 		}
 		return s, nil
+	case tea.MouseWheelMsg:
+		s.content.transcript, _ = s.content.transcript.Update(msg)
+		return s, nil
 	case tea.KeyPressMsg:
 		switch {
 		case components.BackEsc.Matches(msg):
@@ -170,11 +175,19 @@ func (s *chatScreen) Update(msg tea.Msg) (screen, tea.Cmd) {
 				s.cancelHistory()
 			}
 			return s.chats, nil
-		case chatPageUp.Matches(msg):
-			s.content.transcript.PageUp()
+		case chatScrollUp.Matches(msg):
+			if msg.Code == tea.KeyPgUp {
+				s.content.transcript.PageUp()
+			} else {
+				s.content.transcript.ScrollUp(1)
+			}
 			return s, nil
-		case chatPageDown.Matches(msg):
-			s.content.transcript.PageDown()
+		case chatScrollDown.Matches(msg):
+			if msg.Code == tea.KeyPgDown {
+				s.content.transcript.PageDown()
+			} else {
+				s.content.transcript.ScrollDown(1)
+			}
 			return s, nil
 		case chatRetry.Matches(msg) && s.state == chatLoadFailed:
 			return s, s.loadHistory()
@@ -216,19 +229,29 @@ func (s *chatScreen) send() tea.Cmd {
 }
 
 func (s *chatScreen) updateTranscript() {
-	var transcript strings.Builder
+	s.content.setTranscript(s.transcriptMessages())
+	s.content.transcript.GotoBottom()
+}
+
+func (s *chatScreen) transcriptMessages() []string {
+	appearance := s.chats.menu.appearance
+	user := appearance.Accent().Render("> user:")
+	assistant := appearance.SecondaryAccent().Render("> assistant:")
+	messages := make([]string, 0, len(s.messages)+1)
+	appendMessage := func(label, content string) {
+		messages = append(messages, label+" "+strings.Trim(components.TerminalText(content), "\n"))
+	}
 	for _, message := range s.messages {
-		speaker := "Assistant"
+		label := assistant
 		if message.Role == "user" {
-			speaker = "You"
+			label = user
 		}
-		fmt.Fprintf(&transcript, "%s\n%s\n\n", speaker, components.TerminalText(message.Content))
+		appendMessage(label, message.Content)
 	}
 	if s.state == chatSending {
-		fmt.Fprintf(&transcript, "You\n%s", components.TerminalText(s.draft))
+		appendMessage(user, s.draft)
 	}
-	s.content.transcript.SetContent(strings.TrimRight(transcript.String(), "\n"))
-	s.content.transcript.GotoBottom()
+	return messages
 }
 
 func (s *chatScreen) View() components.ScreenView {
@@ -250,7 +273,7 @@ func (s *chatScreen) View() components.ScreenView {
 		view.Footer = append(view.Footer, chatRetry)
 	}
 	if len(s.messages) > 0 {
-		view.Footer = append(view.Footer, chatPageUp, chatPageDown)
+		view.Footer = append(view.Footer, chatScrollUp, chatScrollDown)
 	}
 	return view
 }
@@ -258,22 +281,88 @@ func (s *chatScreen) View() components.ScreenView {
 // chatContent keeps the composer visible below the scrollable transcript.
 type chatContent struct {
 	transcript viewport.Model
+	messages   []string
 	form       *components.FittedForm
 }
 
+func (c *chatContent) setTranscript(messages []string) {
+	c.messages = messages
+	wrapped := make([]string, len(messages))
+	for i, message := range messages {
+		wrapped[i] = wrapChatMessage(message, c.transcript.Width())
+	}
+	c.transcript.SetContent(strings.Join(wrapped, "\n\n"))
+}
+
+func wrapChatMessage(text string, width int) string {
+	const sidePadding = 4
+	padding := min(sidePadding, (width-1)/2)
+	margin := strings.Repeat(" ", padding)
+	width -= 2 * padding
+	var wrapped strings.Builder
+	for i, line := range strings.Split(text, "\n") {
+		if i > 0 {
+			wrapped.WriteByte('\n')
+		}
+		columns, spaces := 0, 0
+		for j, word := range strings.Split(line, " ") {
+			if j > 0 {
+				spaces++
+			}
+			if word == "" {
+				continue
+			}
+			wordWidth := ansi.StringWidth(word)
+			if columns > 0 && columns+spaces+wordWidth > width {
+				wrapped.WriteByte('\n')
+				columns, spaces = 0, 0
+			}
+			if columns == 0 {
+				wrapped.WriteString(margin)
+			}
+			spaces = min(spaces, max(0, width-columns-wordWidth))
+			wrapped.WriteString(strings.Repeat(" ", spaces))
+			columns += spaces
+			spaces = 0
+
+			// A word wider than the space between the margins has to wrap.
+			if wordWidth > width {
+				word = ansi.Hardwrap(word, width, true)
+				wordWidth = ansi.StringWidth(word[strings.LastIndexByte(word, '\n')+1:])
+				word = strings.ReplaceAll(word, "\n", "\n"+margin)
+			}
+			wrapped.WriteString(word)
+			columns += wordWidth
+		}
+	}
+	return wrapped.String()
+}
+
 func (c *chatContent) Resize(width, height int) tea.Cmd {
-	atBottom := c.transcript.AtBottom()
 	formRows := 0
 	var cmd tea.Cmd
 	if c.form != nil {
 		// Huh can add an error row below the input after validation.
-		formRows = min(3, height)
+		formRows = min(3, max(1, height-1))
 		cmd = c.form.Resize(width, formRows)
 	}
+	transcriptRows := height - formRows
+	if c.transcript.Width() == width && c.transcript.Height() == transcriptRows {
+		return cmd
+	}
+	atBottom := c.transcript.AtBottom()
+	offset := c.transcript.YOffset()
+	widthChanged := c.transcript.Width() != width
 	c.transcript.SetWidth(width)
-	c.transcript.SetHeight(max(0, height-formRows))
+	c.transcript.SetHeight(transcriptRows)
+	if widthChanged {
+		c.setTranscript(c.messages)
+	}
 	if atBottom {
 		c.transcript.GotoBottom()
+	} else {
+		// Rewrapping can reduce the maximum offset even when viewing older messages.
+		c.transcript.SetYOffset(offset)
 	}
 	return cmd
 }

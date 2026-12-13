@@ -2,6 +2,7 @@ package screens
 
 import (
 	"encoding/json"
+	"image/color"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -9,12 +10,186 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/SaricLuka/stelis/internal/contracts"
+	"github.com/SaricLuka/stelis/internal/models"
 	"github.com/SaricLuka/stelis/tui/internal/backend"
 	"github.com/SaricLuka/stelis/tui/internal/command"
 	"github.com/SaricLuka/stelis/tui/internal/config"
 )
+
+func TestChatTranscriptFormat(t *testing.T) {
+	m := newTestModel(t)
+	chats := newChatsScreen(m.menu, config.Session{Token: "session"})
+	chat := newChatScreen(chats, models.Chat{ID: 56})
+	chat.messages = contracts.Messages{
+		{Role: "user", Content: "Hello\n"},
+		{Role: "assistant", Content: "\nHi there.\nHow can I help?"},
+	}
+	chat.state = chatSending
+	chat.draft = "A follow-up"
+	m.active = chat
+	chat.updateTranscript()
+	resizeScreen(m, 80, 16)
+
+	want := "    > user: Hello\n\n    > assistant: Hi there.\n    How can I help?\n\n    > user: A follow-up"
+	if got := ansi.Strip(chat.content.transcript.GetContent()); got != want {
+		t.Fatalf("transcript = %q, want %q", got, want)
+	}
+
+	checkRoleColors := func() {
+		t.Helper()
+		expected := map[string]color.Color{
+			"> user:":      m.appearance.Accent().GetForeground(),
+			"> assistant:": m.appearance.SecondaryAccent().GetForeground(),
+		}
+		for _, line := range uv.NewStyledString(m.View().Content).Lines(ansi.GraphemeWidth) {
+			for label, foreground := range expected {
+				if strings.HasPrefix(line.String(), "    "+label) {
+					actual := line[4].Style.Fg
+					if actual == nil || color.RGBAModel.Convert(actual) != color.RGBAModel.Convert(foreground) {
+						t.Errorf("%s foreground = %v, want %v", label, actual, foreground)
+					}
+					delete(expected, label)
+				}
+			}
+		}
+		if len(expected) != 0 {
+			t.Fatalf("role labels missing from the view: %v", expected)
+		}
+	}
+	checkRoleColors()
+	chooseTheme(m, config.HighContrastTheme)
+	checkRoleColors()
+}
+
+func TestChatWrapsAtSpacesAfterResize(t *testing.T) {
+	m := newTestModel(t)
+	chats := newChatsScreen(m.menu, config.Session{Token: "session"})
+	chat := newChatScreen(chats, models.Chat{ID: 56})
+	chat.messages = contracts.Messages{{Role: "user", Content: "Hello well-known world"}}
+	m.active = chat
+	chat.updateTranscript()
+
+	resizeScreen(m, 28, 12)
+	if got := ansi.Strip(chat.content.transcript.GetContent()); got != "    > user: Hello\n    well-known world" {
+		t.Fatalf("narrow transcript should wrap inside both margins: %q", got)
+	}
+	resizeScreen(m, 40, 12)
+	if got := ansi.Strip(chat.content.transcript.GetContent()); got != "    > user: Hello well-known world" {
+		t.Fatalf("wider transcript did not reflow: %q", got)
+	}
+}
+
+func TestChatScrollsLongReplyWithComposerOpen(t *testing.T) {
+	m := newTestModel(t)
+	chats := newChatsScreen(m.menu, config.Session{Token: "session"})
+	chat := newChatScreen(chats, models.Chat{ID: 56})
+	chat.messages = contracts.Messages{{
+		Role:    "assistant",
+		Content: "First sentence. " + strings.Repeat("More words from the reply. ", 38) + "\nLast sentence.",
+	}}
+	chat.draft = "Unsent draft"
+	chat.newComposer()
+	chat.updateTranscript()
+	m.active = chat
+	resizeScreen(m, 56, 12)
+
+	transcript := &chat.content.transcript
+	if view := m.View(); view.MouseMode != tea.MouseModeCellMotion || !transcript.AtBottom() ||
+		!strings.Contains(view.Content, "Last sentence.") {
+		t.Fatalf("expected mouse reporting and the end of the reply on open (mode %v, bottom %t):\n%s", view.MouseMode, transcript.AtBottom(), ansi.Strip(view.Content))
+	}
+	bottom := transcript.YOffset()
+	press(m, tea.KeyUp)
+	if transcript.YOffset() != bottom-1 {
+		t.Fatal("Up should scroll by one line")
+	}
+	m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelUp})
+	if transcript.YOffset() >= bottom-1 {
+		t.Fatal("the mouse wheel should scroll up")
+	}
+	press(m, tea.KeyPgUp)
+	if transcript.YOffset() >= bottom-1-transcript.MouseWheelDelta {
+		t.Fatal("PgUp should scroll toward the beginning of the reply")
+	}
+	for range transcript.TotalLineCount() {
+		if transcript.AtTop() {
+			break
+		}
+		press(m, tea.KeyPgUp)
+	}
+	if view := m.View().Content; !strings.Contains(view, "First sentence.") ||
+		!strings.Contains(view, "Unsent draft") {
+		t.Fatal("the beginning of the reply and the draft should be visible together")
+	}
+	press(m, tea.KeyDown)
+	if transcript.YOffset() != 1 {
+		t.Fatal("Down should scroll by one line")
+	}
+	m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelDown})
+	if transcript.YOffset() <= 1 {
+		t.Fatal("the mouse wheel should scroll down")
+	}
+	beforePageDown := transcript.YOffset()
+	press(m, tea.KeyPgDown)
+	if transcript.YOffset() <= beforePageDown {
+		t.Fatal("PgDn should scroll toward the end of the reply")
+	}
+	resizeScreen(m, 180, 12)
+	if transcript.PastBottom() {
+		t.Fatal("a wider terminal should clamp the scroll position after rewrapping")
+	}
+
+	openCommands(m)
+	offset := transcript.YOffset()
+	m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelUp})
+	if m.View().MouseMode != tea.MouseModeNone || transcript.YOffset() != offset {
+		t.Fatal("opening commands should suspend chat wheel input")
+	}
+}
+
+func TestChatSendValidationFeedback(t *testing.T) {
+	for _, test := range []struct {
+		name, body, want string
+		status           int
+	}{
+		{"unavailable model", `{"type":"` + contracts.ModelUnavailableProblem + `","detail":"Model unavailable."}`, "The selected model is no longer available. Press Ctrl+X and open /model to choose another.", 422},
+		{"validation errors", `{"detail":"Validation failed","errors":[{"message":"Message cannot be blank.","value":"private value"},{"message":"Model must be valid."}]}`, "Message cannot be blank. Model must be valid.", 422},
+		{"provider failure", `{"detail":"AI provider request failed.\u001b\nCheck the connection."}`, "AI provider request failed. Check the connection.", 502},
+		{"non-JSON response", "private value", "the server returned HTTP 502 (Bad Gateway)", 502},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodPost || r.URL.Path != "/chats/56/messages" {
+					t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+				}
+				w.Header().Set("Content-Type", "application/problem+json")
+				w.WriteHeader(test.status)
+				_, _ = w.Write([]byte(test.body))
+			}))
+			defer server.Close()
+
+			m := newTestModel(t)
+			m.menu.client = backend.NewClient(server.URL)
+			chats := newChatsScreen(m.menu, config.Session{Token: "session"})
+			chat := newChatScreen(chats, models.Chat{ID: 56, ConnectionID: 12, Model: "example"})
+			chat.draft = "Hello"
+			m.active = chat
+			send := chat.send()
+			m.Update(send())
+			if chat.status != test.want || chat.draft != "Hello" || chat.state != chatComposing {
+				t.Fatalf("unexpected chat state after rejection: status=%q draft=%q state=%v", chat.status, chat.draft, chat.state)
+			}
+			if view := m.View().Content; strings.Contains(view, "private value") ||
+				!strings.Contains(view, "Hello") {
+				t.Fatal("expected to see the draft without raw error details")
+			}
+		})
+	}
+}
 
 func TestChatWorkflowPersistsDefaultsAndOverrides(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

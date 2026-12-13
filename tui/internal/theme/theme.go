@@ -46,6 +46,13 @@ func (a Appearance) Accent() lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(lipgloss.Color(primaryColor))
 }
 
+func (a Appearance) SecondaryAccent() lipgloss.Style {
+	if a.HighContrast {
+		return a.Text()
+	}
+	return lipgloss.NewStyle().Foreground(lipgloss.Color(secondaryColor))
+}
+
 func (a Appearance) Selection() lipgloss.Style {
 	if a.HighContrast {
 		return lipgloss.NewStyle().Foreground(color.Black).Background(Foreground).Bold(true)
@@ -63,7 +70,7 @@ func (a *Appearance) CredentialsForm(isDark bool) *huh.Styles {
 	// Replace the text input's indent with a flower only on the focused field.
 	styles.Focused.TextInput.Prompt = accent.Transform(func(string) string { return FlowerPrompt })
 	if !a.HighContrast {
-		input := lipgloss.NewStyle().Foreground(lipgloss.Color(secondaryColor))
+		input := a.SecondaryAccent()
 		styles.Focused.TextInput.Text = input
 		styles.Focused.TextInput.Cursor = input
 	}

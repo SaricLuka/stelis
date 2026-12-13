@@ -23,8 +23,8 @@ password. Esc returns to the welcome menu. After signing in, the list shows
 connection through `POST /api-connections`, then use Ctrl+X on the chat list to
 run `/default-provider` and `/default-model`. Select **+ start new chat** to
 start with those defaults, or select a saved chat to open its history. Type a
-message and press Enter to send. Use PgUp and PgDn to scroll through messages
-and Esc to return to the chat list.
+message and press Enter to send. Use the mouse wheel or ↑/↓ to scroll through
+messages, PgUp/PgDn to move a page at a time, and Esc to return to the chat list.
 
 Inside a chat, use Ctrl+X and run `/provider` or `/model` to change that chat's
 selection. Changing the provider connection clears the model so you can select

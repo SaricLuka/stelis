@@ -106,6 +106,10 @@ func (m *model) route(msg tea.Msg) tea.Cmd {
 		if m.prompt != nil {
 			return m.updatePrompt(msg)
 		}
+	case tea.MouseWheelMsg:
+		if m.prompt != nil {
+			return nil
+		}
 	case command.Message:
 		if m.prompt != nil {
 			return m.updatePrompt(msg)
@@ -170,4 +174,10 @@ func (m *model) layout() components.ScreenLayout {
 	return view.Layout(*m.appearance, m.size, nil)
 }
 
-func (m *model) View() tea.View { return m.layout().Render() }
+func (m *model) View() tea.View {
+	view := m.layout().Render()
+	if m.prompt == nil && m.active.commandScreen() == command.Chat {
+		view.MouseMode = tea.MouseModeCellMotion
+	}
+	return view
+}
