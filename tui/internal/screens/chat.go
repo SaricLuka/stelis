@@ -5,6 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
+
+	"charm.land/bubbles/v2/spinner"
 
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
@@ -58,6 +61,8 @@ type chatScreen struct {
 	status        string
 	draft         string
 	state         chatState
+	replySpinner  spinner.Model
+	sentAt        time.Time
 }
 
 func newChatScreen(chats *chatsScreen, chat models.Chat) *chatScreen {
@@ -138,6 +143,14 @@ func (s *chatScreen) Update(msg tea.Msg) (screen, tea.Cmd) {
 		s.status = ""
 		s.updateTranscript()
 		return s, s.newComposer()
+	case spinner.TickMsg:
+		if s.state != chatSending || msg.ID != s.replySpinner.ID() {
+			return s, nil
+		}
+		var cmd tea.Cmd
+		s.replySpinner, cmd = s.replySpinner.Update(msg)
+		s.status = fmt.Sprintf("%s %s", s.replySpinner.View(), msg.Time.Sub(s.sentAt).Truncate(time.Second))
+		return s, cmd
 	case chatMessageSent:
 		if msg.screen != s || s.state != chatSending {
 			return s, nil
@@ -219,13 +232,15 @@ func (s *chatScreen) send() tea.Cmd {
 		input.Target = &target
 	}
 	s.state = chatSending
-	s.status = "Waiting for reply…"
+	s.sentAt = time.Now()
+	s.replySpinner = spinner.New(spinner.WithSpinner(spinner.MiniDot))
+	s.status = s.replySpinner.View() + " 0s"
 	s.content.form = nil
 	s.updateTranscript()
-	return func() tea.Msg {
+	return tea.Batch(s.replySpinner.Tick, func() tea.Msg {
 		messages, err := s.chats.menu.client.SendMessage(s.chats.menu.ctx, s.chats.session.Token, s.chat.ID, input)
 		return chatMessageSent{screen: s, messages: messages, err: err}
-	}
+	})
 }
 
 func (s *chatScreen) updateTranscript() {

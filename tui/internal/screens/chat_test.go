@@ -8,7 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
@@ -16,7 +18,6 @@ import (
 	"github.com/SaricLuka/stelis/internal/contracts"
 	"github.com/SaricLuka/stelis/internal/models"
 	"github.com/SaricLuka/stelis/tui/internal/backend"
-	"github.com/SaricLuka/stelis/tui/internal/command"
 	"github.com/SaricLuka/stelis/tui/internal/config"
 )
 
@@ -178,8 +179,7 @@ func TestChatSendValidationFeedback(t *testing.T) {
 			chat := newChatScreen(chats, models.Chat{ID: 56, ConnectionID: 12, Model: "example"})
 			chat.draft = "Hello"
 			m.active = chat
-			send := chat.send()
-			m.Update(send())
+			dispatchCommand(m, chat.send())
 			if chat.status != test.want || chat.draft != "Hello" || chat.state != chatComposing {
 				t.Fatalf("unexpected chat state after rejection: status=%q draft=%q state=%v", chat.status, chat.draft, chat.state)
 			}
@@ -319,12 +319,11 @@ func TestChatWorkflowPersistsDefaultsAndOverrides(t *testing.T) {
 	}
 	m.Update(tea.PasteMsg{Content: "Hello"})
 	for cmd := m.route(tea.KeyPressMsg{Code: tea.KeyEnter}); cmd != nil; {
-		msg := cmd()
-		if sent, ok := msg.(chatMessageSent); ok {
-			m.Update(sent)
+		if chat.state == chatSending {
+			dispatchCommand(m, cmd)
 			break
 		}
-		cmd = m.route(msg)
+		cmd = m.route(cmd())
 	}
 	if view := m.View().Content; !strings.Contains(view, "Test reply") || !strings.Contains(view, "Hello") {
 		t.Fatalf("expected the completed turn in chat:\n%s", view)
@@ -351,18 +350,29 @@ func TestChatWorkflowPersistsDefaultsAndOverrides(t *testing.T) {
 	}
 }
 
-// dispatchCommand delivers the form's navigation messages without running a terminal.
-func dispatchCommand(m *model, cmd tea.Cmd) {
-	if cmd == nil {
-		return
+func TestReplySpinner(t *testing.T) {
+	m := newTestModel(t)
+	chats := newChatsScreen(m.menu, config.Session{Token: "session"})
+	chat := newChatScreen(chats, models.Chat{ID: 1, ConnectionID: 2, Model: "model"})
+	m.active = chat
+	chat.draft = "Hello"
+	chat.send()
+	first := chat.replySpinner.View()
+	if !strings.Contains(ansi.Strip(m.View().Content), first+" 0s") {
+		t.Fatal("missing initial spinner")
 	}
-	switch msg := cmd().(type) {
-	case tea.BatchMsg:
-		for _, child := range msg {
-			dispatchCommand(m, child)
-		}
-	case command.Message:
-		_, next := m.Update(msg)
-		dispatchCommand(m, next)
+	tick := spinner.TickMsg{ID: chat.replySpinner.ID(), Time: chat.sentAt.Add(62*time.Second + 300*time.Millisecond)}
+	_, cmd := chat.Update(tick)
+	if cmd == nil || first == chat.replySpinner.View() || !strings.Contains(ansi.Strip(m.View().Content), chat.replySpinner.View()+" 1m2s") {
+		t.Fatal("expected spinner and elapsed time to advance")
+	}
+	chat.Update(chatMessageSent{screen: chat})
+	if _, cmd := chat.Update(tick); cmd != nil || chat.status != "" {
+		t.Fatal("spinner continued after completion")
+	}
+	chat.draft = "Another"
+	chat.send()
+	if _, cmd := chat.Update(tick); cmd != nil || chat.status != first+" 0s" {
+		t.Fatal("previous tick affected new request")
 	}
 }

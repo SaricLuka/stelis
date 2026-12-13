@@ -32,6 +32,22 @@ func openCommands(m *model, text ...string) {
 	}
 }
 
+// dispatchCommand delivers navigation and request results without running recurring timers.
+func dispatchCommand(m *model, cmd tea.Cmd) {
+	if cmd == nil {
+		return
+	}
+	switch msg := cmd().(type) {
+	case tea.BatchMsg:
+		for _, child := range msg {
+			dispatchCommand(m, child)
+		}
+	case command.Message, chatMessageSent:
+		_, next := m.Update(msg)
+		dispatchCommand(m, next)
+	}
+}
+
 func TestCommandKeysAndDropdowns(t *testing.T) {
 	m := newTestModel(t)
 	menu := m.active.(*mainMenu)
