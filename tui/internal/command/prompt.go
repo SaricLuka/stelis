@@ -28,6 +28,7 @@ type Prompt struct {
 // Message delivers a command result or form update to its originating prompt.
 type Message struct {
 	prompt *Prompt
+	load   context.Context
 	output Output
 	form   *promptForm
 	input  tea.Msg
@@ -36,6 +37,7 @@ type Message struct {
 func NewPrompt(ctx context.Context, commands Catalog, screen Screen, appearance *theme.Appearance, width int) *Prompt {
 	prompt := &Prompt{
 		ctx:        ctx,
+		width:      width,
 		appearance: appearance,
 		input:      textinput.New(),
 		searching:  true,
@@ -48,7 +50,6 @@ func NewPrompt(ctx context.Context, commands Catalog, screen Screen, appearance 
 			Select: func() Output { return cmd.Open(available) },
 		})
 	}
-	prompt.input.Prompt = "/"
 	styles := prompt.input.Styles()
 	styles.Focused.Prompt = appearance.Accent()
 	styles.Focused.Text = appearance.Text()
@@ -56,8 +57,7 @@ func NewPrompt(ctx context.Context, commands Catalog, screen Screen, appearance 
 		styles.Cursor.Color = appearance.Text().GetForeground()
 	}
 	prompt.input.SetStyles(styles)
-	prompt.Resize(width)
-	prompt.refreshOptions()
+	prompt.resetInput("/")
 	return prompt
 }
 
@@ -67,11 +67,16 @@ func (p *Prompt) Resize(width int) {
 	p.input.SetWidth(max(1, width-len(p.input.Prompt)))
 }
 
+// Result belongs to the active screen once the command finishes.
+func (p *Prompt) Result() tea.Msg { return p.output.Result }
+
 func (p *Prompt) Focus() tea.Cmd { return p.input.Focus() }
 
-func (p *Prompt) Close() {
+// CancelLoad also invalidates queued results when returning to the command list.
+func (p *Prompt) CancelLoad() {
 	if p.cancelLoad != nil {
 		p.cancelLoad()
+		p.cancelLoad = nil
 	}
 }
 
@@ -91,8 +96,18 @@ func (p *Prompt) Update(msg tea.Msg) (bool, tea.Cmd) {
 
 func (p *Prompt) handleKey(key tea.KeyPressMsg) (bool, tea.Cmd) {
 	switch {
-	case closePrompt.Matches(key):
-		return true, nil
+	case p.output.Saving:
+		return false, nil
+	case p.escapeShortcut().Matches(key):
+		if p.searching {
+			return true, nil
+		}
+		p.CancelLoad()
+		p.output = Output{}
+		p.form = nil
+		p.searching = true
+		p.resetInput("/")
+		return false, p.Focus()
 	case p.form != nil:
 		return p.updateForm(key)
 	case p.choiceShortcut().Matches(key):
@@ -114,8 +129,11 @@ func (p *Prompt) handleMessage(msg Message) (bool, tea.Cmd) {
 	if msg.form != nil {
 		return p.updateForm(msg.input)
 	}
-	p.cancelLoad()
-	p.cancelLoad = nil
+	// Esc can cancel a load and open another command on this same prompt.
+	if msg.load == nil || msg.load.Err() != nil {
+		return false, nil
+	}
+	p.CancelLoad()
 	return p.show(msg.output)
 }
 
@@ -134,6 +152,13 @@ func (p *Prompt) UpdateInput(msg tea.Msg) tea.Cmd {
 		p.refreshOptions()
 	}
 	return cmd
+}
+
+func (p *Prompt) resetInput(prefix string) {
+	p.input.Reset()
+	p.input.Prompt = prefix
+	p.Resize(p.width)
+	p.refreshOptions()
 }
 
 func (p *Prompt) refreshOptions() {
@@ -167,21 +192,18 @@ func (p *Prompt) show(output Output) (bool, tea.Cmd) {
 		output = Output{Heading: "Command error", Lines: lines}
 	}
 	p.output = output
-	p.input.Reset()
-	p.input.Prompt = "Filter: "
-	p.Resize(p.width)
-	p.refreshOptions()
+	p.resetInput("Filter: ")
 	switch {
 	case output.Load != nil:
 		ctx, cancel := context.WithCancel(p.ctx)
 		p.cancelLoad = cancel
 		return false, func() tea.Msg {
-			return Message{prompt: p, output: output.Load(ctx)}
+			return Message{prompt: p, load: ctx, output: output.Load(ctx)}
 		}
 	case output.Form != nil:
 		return false, p.startForm()
 	default:
-		return output.Heading == "" && len(output.Choices) == 0, output.Cmd
+		return output.Heading == "" && len(output.Choices) == 0, nil
 	}
 }
 
@@ -193,7 +215,7 @@ func (p *Prompt) Layout(view components.ScreenView, size tea.WindowSizeMsg, comp
 			Widget: p.form,
 		}
 		if !compactFooter {
-			view.Footer = append(p.form.shortcuts, closePrompt)
+			view.Footer = append(p.form.shortcuts, p.escapeShortcut())
 		}
 		return view.Layout(*p.appearance, size, nil)
 	}
@@ -220,7 +242,9 @@ func (p *Prompt) panel() components.Panel {
 	if len(p.options.Items()) > 0 {
 		panel.Shortcuts = append(panel.Shortcuts, move, p.choiceShortcut())
 	}
-	panel.Shortcuts = append(panel.Shortcuts, closePrompt)
+	if !p.output.Saving {
+		panel.Shortcuts = append(panel.Shortcuts, p.escapeShortcut())
+	}
 	return panel
 }
 
@@ -229,4 +253,11 @@ func (p *Prompt) choiceShortcut() components.Shortcut {
 		return openCommand
 	}
 	return selectOption
+}
+
+func (p *Prompt) escapeShortcut() components.Shortcut {
+	if p.searching {
+		return closePrompt
+	}
+	return components.BackEsc
 }

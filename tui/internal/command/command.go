@@ -38,10 +38,10 @@ type Choice struct {
 
 func (c Choice) FilterValue() string { return c.Label }
 
-// Form defines text fields to show when a command needs manual input.
+// Form defines fields and the next step after submission.
 type Form struct {
 	Fields func() []huh.Field
-	Submit func() error
+	Submit func() Output
 }
 
 // Output presents the next step of a command. An empty output closes the prompt.
@@ -51,7 +51,8 @@ type Output struct {
 	Choices []Choice
 	Form    *Form
 	Load    func(context.Context) Output
-	Cmd     tea.Cmd
+	Result  tea.Msg
+	Saving  bool // Keep the prompt open until the server acknowledges a write.
 	failure string
 }
 

@@ -78,6 +78,10 @@ func TestCommandKeysAndDropdowns(t *testing.T) {
 		t.Fatal("expected help for the selected topic")
 	}
 	press(m, tea.KeyEsc)
+	if m.prompt == nil || !strings.Contains(m.View().Content, "/help") || !strings.Contains(m.View().Content, "Close: Esc") {
+		t.Fatal("Esc from a help topic should return to the command picker")
+	}
+	press(m, tea.KeyEsc)
 	if m.prompt != nil || m.active != menu || menu.items.SelectedItem() != health {
 		t.Fatal("closing the prompt should preserve the screen and its selection")
 	}
@@ -114,7 +118,7 @@ func TestCommandsUseOriginScreen(t *testing.T) {
 		t.Fatal("help should exclude commands scoped to another screen")
 	}
 	press(m, tea.KeyEsc)
-	openCommands(m, "example")
+	typeText(m, "example")
 	press(m, tea.KeyEnter)
 	if m.prompt == nil || !strings.Contains(m.View().Content, "No matching commands") {
 		t.Fatal("command search should exclude commands scoped to another screen")

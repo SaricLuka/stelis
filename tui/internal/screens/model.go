@@ -124,7 +124,12 @@ func (m *model) updatePrompt(msg tea.Msg) tea.Cmd {
 	appearance := *m.appearance
 	closePrompt, cmd := m.prompt.Update(msg)
 	if closePrompt {
+		result := m.prompt.Result()
 		m.closePrompt()
+		// Apply completed writes before the next key can change the active screen.
+		if result != nil {
+			return m.updateActive(result)
+		}
 	}
 	if *m.appearance != appearance {
 		// Huh rebuilds its cached group view on Update, even at the same size.
@@ -135,7 +140,7 @@ func (m *model) updatePrompt(msg tea.Msg) tea.Cmd {
 
 func (m *model) closePrompt() {
 	if m.prompt != nil {
-		m.prompt.Close()
+		m.prompt.CancelLoad()
 		m.prompt = nil
 	}
 }

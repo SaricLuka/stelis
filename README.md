@@ -40,7 +40,8 @@ it is valid. Logging out removes the saved session.
 Press Ctrl+X to open commands from any screen. Type a command name to narrow
 the list, or use ↑/↓ to browse. Press Enter or Tab to open the highlighted command.
 In a dropdown, type any part of a choice to filter the list. Use ↑/↓ to
-highlight a match and Enter to confirm. Press Esc to close the prompt.
+highlight a match and Enter to confirm. Press Esc inside a command to return
+to the command list. Press Esc there to close the prompt.
 
 Open `/help` and choose a topic or **All commands** for the current screen.
 Open `/theme` and choose **high-contrast** for black and white or **stelis**

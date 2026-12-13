@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 
-	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
 
 	"github.com/SaricLuka/stelis/internal/contracts"
@@ -42,7 +41,7 @@ func chatChoiceCommands(origin screen, chats *chatsScreen, chatID int64, target 
 			Load: func(ctx context.Context) command.Output {
 				output, err := load(ctx)
 				if errors.Is(err, backend.ErrUnauthorized) {
-					return command.Output{Cmd: func() tea.Msg { return chatChoicesUnauthorized{origin: origin, err: err} }}
+					return command.Output{Result: chatChoicesUnauthorized{origin: origin, err: err}}
 				}
 				if err != nil {
 					output.Lines = []string{fmt.Sprintf("Unable to load choices (%v).", err)}
@@ -159,11 +158,11 @@ func (s *chatsScreen) modelChoices(ctx context.Context, chatID, connectionID int
 							Value(&modelID).
 							Validate(components.FieldValidator(validations.ChatModel))}
 					},
-					Submit: func() error {
+					Submit: func() command.Output {
 						if err := save(modelID); err != nil {
-							return errors.New("unable to save the model")
+							return command.Error("Unable to save the model.")
 						}
-						return nil
+						return command.Output{}
 					},
 				},
 			}
