@@ -20,9 +20,10 @@ const (
 )
 
 type Config struct {
-	Theme    Theme                      `json:"theme"`
-	Accounts map[string]ChatPreferences `json:"accounts,omitempty"`
-	Session  *Session                   `json:"session,omitempty"`
+	Theme         Theme                      `json:"theme"`
+	CompactFooter bool                       `json:"compactFooter,omitempty"`
+	Accounts      map[string]ChatPreferences `json:"accounts,omitempty"`
+	Session       *Session                   `json:"session,omitempty"`
 }
 
 type Session struct {

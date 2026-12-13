@@ -185,17 +185,22 @@ func (p *Prompt) show(output Output) (bool, tea.Cmd) {
 	}
 }
 
-func (p *Prompt) Layout(view components.ScreenView, size tea.WindowSizeMsg) components.ScreenLayout {
+func (p *Prompt) Layout(view components.ScreenView, size tea.WindowSizeMsg, compactFooter bool) components.ScreenLayout {
 	if p.form != nil {
 		view = components.ScreenView{
 			Header: p.output.Heading,
 			Status: strings.Join(p.output.Lines, "\n"),
 			Widget: p.form,
-			Footer: append(p.form.shortcuts, closePrompt),
+		}
+		if !compactFooter {
+			view.Footer = append(p.form.shortcuts, closePrompt)
 		}
 		return view.Layout(*p.appearance, size, nil)
 	}
 	panel := p.panel()
+	if compactFooter {
+		panel.Shortcuts = nil
+	}
 	return view.Layout(*p.appearance, size, &panel)
 }
 

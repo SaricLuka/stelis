@@ -45,6 +45,9 @@ highlight a match and Enter to confirm. Press Esc to close the prompt.
 Open `/help` and choose a topic or **All commands** for the current screen.
 Open `/theme` and choose **high-contrast** for black and white or **stelis**
 for purple accents on a near-black plum background.
+Open `/footer` and choose **Compact** to hide all keyboard shortcut labels,
+or **Full** to show them. List position and status remain visible, and the
+keys work in both modes.
 
 The TUI creates a JSON config file on first launch:
 
@@ -52,9 +55,9 @@ The TUI creates a JSON config file on first launch:
 - macOS uses `~/Library/Application Support/stelis/tui.json`.
 - Windows uses `%APPDATA%\stelis\tui.json`.
 
-The file starts with `{"theme": "stelis"}`. It stores your theme, and under
-`accounts` it stores each signed-in account's `defaultChat` and per-chat
-choices by chat ID. Each choice stores an API connection ID and a model ID.
+The file starts with `{"theme": "stelis"}`. It stores your theme and footer
+preference. Under `accounts` it stores each signed-in account's `defaultChat`
+and per-chat choices by chat ID. Each choice stores an API connection ID and a model ID.
 The file also stores the current username and bearer session token. The TUI
 writes it with owner-only permissions on Unix. The server stores conversation
 history and manages API credentials.

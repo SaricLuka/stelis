@@ -29,6 +29,7 @@ type screenCommands interface {
 // model routes input to the active screen and handles terminal-wide events.
 type model struct {
 	ctx        context.Context
+	menu       *mainMenu
 	active     screen
 	size       tea.WindowSizeMsg
 	appearance *theme.Appearance
@@ -49,16 +50,22 @@ func New(ctx context.Context, settings config.Config, save func(config.Config) e
 		appearance.HighContrast = mode == config.HighContrastTheme
 		return nil
 	}
+	setCompactFooter := func(compact bool) error {
+		updated := menu.settings
+		updated.CompactFooter = compact
+		return menu.saveSettings(updated)
+	}
 	var active screen = menu
 	if session := settings.Session; session != nil && session.Token != "" && session.Username != "" {
 		active = newChatsScreen(menu, *session)
 	}
 	return &model{
 		ctx:        ctx,
+		menu:       menu,
 		active:     active,
 		size:       tea.WindowSizeMsg{Width: 80, Height: 24},
 		appearance: appearance,
-		commands:   builtin.Catalog(setTheme),
+		commands:   builtin.Catalog(setTheme, setCompactFooter),
 	}
 }
 
@@ -151,10 +158,15 @@ func (m *model) updateActive(msg tea.Msg) tea.Cmd {
 
 func (m *model) layout() components.ScreenLayout {
 	view := m.active.View()
+	compactFooter := m.menu.settings.CompactFooter
 	if m.prompt != nil {
-		return m.prompt.Layout(view, m.size)
+		return m.prompt.Layout(view, m.size, compactFooter)
 	}
-	view.Footer = append(view.Footer, command.Open)
+	if compactFooter {
+		view.Footer = nil
+	} else {
+		view.Footer = append(view.Footer, command.Open)
+	}
 	return view.Layout(*m.appearance, m.size, nil)
 }
 

@@ -156,7 +156,7 @@ func TestLogoutAnswerSurvivesResize(t *testing.T) {
 
 func TestCommandFooterTracksTerminalHeight(t *testing.T) {
 	m := newTestModel(t)
-	openCommands(m)
+	openCommands(m, "help")
 	for _, size := range []tea.WindowSizeMsg{
 		{Width: 80, Height: 23},
 		{Width: 46, Height: 12},

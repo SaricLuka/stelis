@@ -42,13 +42,15 @@ func TestCommandKeysAndDropdowns(t *testing.T) {
 		t.Fatal("only Ctrl+X should open commands")
 	}
 	openCommands(m)
-	if m.prompt == nil || !strings.Contains(m.View().Content, theme.FlowerPrompt+"/help") ||
-		!strings.Contains(m.View().Content, "/theme") || !strings.Contains(ansi.Strip(m.View().Content), "1/2 │") {
-		t.Fatal("expected both command suggestions with the first highlighted")
+	if content := m.View().Content; m.prompt == nil || !strings.Contains(content, theme.FlowerPrompt+"/footer") ||
+		!strings.Contains(content, "/help") || !strings.Contains(content, "/theme") ||
+		!strings.Contains(ansi.Strip(content), "1/3 │") {
+		t.Fatal("expected all three command suggestions with the first highlighted")
 	}
+	press(m, tea.KeyDown)
 	press(m, tea.KeyTab)
 	if content := m.View().Content; !strings.Contains(content, "Choose a help topic") ||
-		!strings.Contains(content, "All commands") || !strings.Contains(content, "/theme") {
+		!strings.Contains(content, "All commands") || !strings.Contains(content, "/footer") {
 		t.Fatal("Tab should open the Help dropdown")
 	}
 	typeText(m, "HEMEz")
@@ -202,7 +204,7 @@ func TestCommandPanelLayout(t *testing.T) {
 		press(m, tea.KeyDown)
 	}
 	if content := m.View().Content; !strings.Contains(content, theme.FlowerPrompt+"/dd") ||
-		!strings.Contains(content, "/help") || !strings.Contains(content, "/theme") ||
+		!strings.Contains(content, "/footer") || !strings.Contains(content, "/help") ||
 		strings.Contains(content, "/cc") {
 		t.Fatal("Down should scroll to the next three suggestions")
 	}
@@ -351,5 +353,64 @@ func TestCommandThemeReportsSaveFailure(t *testing.T) {
 	if !m.appearance.HighContrast || m.prompt == nil ||
 		!strings.Contains(content, "Unable to save the theme") || !strings.Contains(content, theme.FlowerPrompt+"stelis") {
 		t.Fatal("expected a visible save error, the original appearance, and the same highlighted choice")
+	}
+}
+
+func TestCommandFooterSwitchesAndPersists(t *testing.T) {
+	file := config.File(filepath.Join(t.TempDir(), "tui.json"))
+	settings, err := file.LoadOrCreate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := New(t.Context(), settings, file.Save)
+	if !strings.Contains(m.View().Content, "Move:") {
+		t.Fatal("expected movement hints by default")
+	}
+
+	openCommands(m, "footer")
+	press(m, tea.KeyEnter)
+	if content := m.View().Content; !strings.Contains(content, theme.FlowerPrompt+"Compact") ||
+		!strings.Contains(content, "Full") {
+		t.Fatal("expected both footer styles")
+	}
+	press(m, tea.KeyEnter)
+	rows := checkScreenDimensions(t, m.View(), m.size.Width, m.size.Height)
+	if bottom := strings.TrimSpace(ansi.Strip(rows[len(rows)-1])); m.prompt != nil || bottom != "1/4" {
+		t.Fatalf("compact main menu footer = %q, want only the list position", bottom)
+	}
+
+	stored, err := file.LoadOrCreate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m = New(t.Context(), stored, file.Save)
+	if strings.Contains(m.View().Content, "Commands:") {
+		t.Fatal("the compact footer should survive restarting the TUI")
+	}
+
+	press(m, tea.KeyUp)
+	if m.menu.items.SelectedItem() != register {
+		t.Fatal("the movement key should still navigate in compact mode")
+	}
+	press(m, tea.KeyEnter)
+	if content := m.View().Content; strings.Contains(content, "Submit:") || strings.Contains(content, "Quit:") {
+		t.Fatal("compact forms should hide footer shortcuts")
+	}
+
+	openCommands(m, "footer")
+	press(m, tea.KeyEnter)
+	rows = checkScreenDimensions(t, m.View(), m.size.Width, m.size.Height)
+	if bottom := strings.TrimSpace(ansi.Strip(rows[len(rows)-1])); bottom != "1/2" {
+		t.Fatalf("compact command picker footer = %q, want only the list position", bottom)
+	}
+	press(m, tea.KeyDown)
+	press(m, tea.KeyEnter)
+	if content := m.View().Content; m.prompt != nil || !strings.Contains(content, "Next:") ||
+		!strings.Contains(content, "Previous:") {
+		t.Fatal("full mode should restore form navigation hints")
+	}
+	press(m, tea.KeyEsc)
+	if content := m.View().Content; !strings.Contains(content, "Move:") || !strings.Contains(content, "Commands: Ctrl+X") {
+		t.Fatal("full mode should restore movement and action shortcuts")
 	}
 }

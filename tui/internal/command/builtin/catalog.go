@@ -6,6 +6,6 @@ import (
 	"github.com/SaricLuka/stelis/tui/internal/config"
 )
 
-func Catalog(setTheme func(config.Theme) error) command.Catalog {
-	return command.Catalog{helpCommand(), themeCommand(setTheme)}
+func Catalog(setTheme func(config.Theme) error, setCompactFooter func(bool) error) command.Catalog {
+	return command.Catalog{helpCommand(), themeCommand(setTheme), footerCommand(setCompactFooter)}
 }
