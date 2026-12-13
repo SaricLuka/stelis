@@ -21,7 +21,10 @@ const (
 	modelChoiceHeading    = "Choose model"
 )
 
-type chatChoicesUnauthorized struct{ origin screen }
+type chatChoicesUnauthorized struct {
+	origin screen
+	err    error
+}
 
 func chatChoiceCommands(origin screen, chats *chatsScreen, chatID int64, target contracts.ChatTarget, busy func() bool) command.Catalog {
 	prefix := ""
@@ -39,7 +42,7 @@ func chatChoiceCommands(origin screen, chats *chatsScreen, chatID int64, target 
 			Load: func(ctx context.Context) command.Output {
 				output, err := load(ctx)
 				if errors.Is(err, backend.ErrUnauthorized) {
-					return command.Output{Cmd: func() tea.Msg { return chatChoicesUnauthorized{origin: origin} }}
+					return command.Output{Cmd: func() tea.Msg { return chatChoicesUnauthorized{origin: origin, err: err} }}
 				}
 				if err != nil {
 					output.Lines = []string{fmt.Sprintf("Unable to load choices (%v).", err)}

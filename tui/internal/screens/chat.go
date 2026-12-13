@@ -125,7 +125,7 @@ func (s *chatScreen) Update(msg tea.Msg) (screen, tea.Cmd) {
 		s.cancelHistory()
 		s.cancelHistory = nil
 		if errors.Is(msg.err, backend.ErrUnauthorized) {
-			return s.chats.expiredSession(), nil
+			return s.chats.expiredSession(msg.err), nil
 		}
 		if msg.err != nil {
 			s.state = chatLoadFailed
@@ -141,11 +141,14 @@ func (s *chatScreen) Update(msg tea.Msg) (screen, tea.Cmd) {
 			return s, nil
 		}
 		if errors.Is(msg.err, backend.ErrUnauthorized) {
-			return s.chats.expiredSession(), nil
+			return s.chats.expiredSession(msg.err), nil
 		}
-		if msg.err != nil {
-			s.status = fmt.Sprintf("Unable to send message (%v).", msg.err)
-		} else {
+		switch {
+		case errors.Is(msg.err, backend.ErrModelUnavailable):
+			s.status = "The selected model is no longer available. Press Ctrl+X and open /model to choose another."
+		case msg.err != nil:
+			s.status = msg.err.Error()
+		default:
 			s.status, s.draft = "", ""
 			s.messages = append(s.messages, msg.messages...)
 		}
@@ -154,7 +157,7 @@ func (s *chatScreen) Update(msg tea.Msg) (screen, tea.Cmd) {
 		return s, cmd
 	case chatChoicesUnauthorized:
 		if msg.origin == s {
-			return s.chats.expiredSession(), nil
+			return s.chats.expiredSession(msg.err), nil
 		}
 		return s, nil
 	case tea.KeyPressMsg:

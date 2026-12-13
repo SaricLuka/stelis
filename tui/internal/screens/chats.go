@@ -103,7 +103,7 @@ func (s *chatsScreen) Update(msg tea.Msg) (screen, tea.Cmd) {
 		return s.onChatCreated(msg)
 	case chatChoicesUnauthorized:
 		if msg.origin == s {
-			return s.expiredSession(), nil
+			return s.expiredSession(msg.err), nil
 		}
 		return s, nil
 	}
@@ -139,7 +139,7 @@ func (s *chatsScreen) onChatsLoaded(result chatsResult) (screen, tea.Cmd) {
 		if s.confirm != nil && s.confirm.State == huh.StateCompleted {
 			return s.finishLogout(), nil
 		}
-		return s.expiredSession(), nil
+		return s.expiredSession(result.err), nil
 	}
 	if result.err != nil {
 		s.status = fmt.Sprintf("Unable to load chats (%v).", result.err)
@@ -160,8 +160,11 @@ func (s *chatsScreen) onChatsLoaded(result chatsResult) (screen, tea.Cmd) {
 	return s, s.items.SetItems(items)
 }
 
-func (s *chatsScreen) expiredSession() screen {
+func (s *chatsScreen) expiredSession(reason error) screen {
 	status := "Session expired. Sign in again."
+	if reason != backend.ErrUnauthorized {
+		status = reason.Error()
+	}
 	if err := s.forgetSession(); err != nil {
 		status += " Unable to remove the saved session."
 	}
@@ -194,7 +197,7 @@ func (s *chatsScreen) onChatCreated(result chatCreated) (screen, tea.Cmd) {
 	}
 	s.state = chatsReady
 	if errors.Is(result.err, backend.ErrUnauthorized) {
-		return s.expiredSession(), nil
+		return s.expiredSession(result.err), nil
 	}
 	if result.err != nil {
 		s.status = fmt.Sprintf("Unable to start chat (%v). Use /default-provider and /default-model to update your defaults.", result.err)

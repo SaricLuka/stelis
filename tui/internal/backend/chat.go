@@ -17,6 +17,9 @@ const messagePageSize = 100
 // Give the server time to return after its 60-second provider deadline.
 const providerRequestTimeout = 65 * time.Second
 
+// ErrModelUnavailable means the provider's current model list excludes the requested model.
+var ErrModelUnavailable = errors.New("the selected model is no longer available")
+
 func (c Client) CreateChat(ctx context.Context, token string, input contracts.ChatSettings) (models.Chat, error) {
 	var chats contracts.Chats
 	if err := c.postJSON(ctx, requestTimeout, "/chats", token, input, http.StatusCreated, &chats); err != nil {
@@ -53,6 +56,10 @@ func (c Client) SendMessage(ctx context.Context, token string, chatID int64, inp
 	var messages contracts.Messages
 	path := fmt.Sprintf("/chats/%d/messages", chatID)
 	err := c.postJSON(ctx, providerRequestTimeout, path, token, input, http.StatusCreated, &messages)
+	if statusErr, ok := errors.AsType[responseStatusError](err); ok && statusErr.status == http.StatusUnprocessableEntity &&
+		statusErr.problemType == contracts.ModelUnavailableProblem {
+		return nil, ErrModelUnavailable
+	}
 	return messages, err
 }
 

@@ -8,7 +8,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
+
+	"github.com/SaricLuka/stelis/tui/internal/components"
 )
 
 // DefaultURL is the local Stelis backend address.
@@ -19,10 +23,59 @@ const requestTimeout = 5 * time.Second
 // ErrUnauthorized means the backend rejected the credentials or session.
 var ErrUnauthorized = errors.New("the server rejected authentication")
 
-type responseStatusError int
+type responseStatusError struct {
+	status      int
+	problemType string
+	message     string
+}
 
 func (err responseStatusError) Error() string {
-	return fmt.Sprintf("the server returned HTTP %d", int(err))
+	if err.message != "" {
+		return err.message
+	}
+	if reason := http.StatusText(err.status); reason != "" {
+		return fmt.Sprintf("the server returned HTTP %d (%s)", err.status, reason)
+	}
+	return fmt.Sprintf("the server returned HTTP %d", err.status)
+}
+
+func (err responseStatusError) Is(target error) bool {
+	return target == ErrUnauthorized && err.status == http.StatusUnauthorized
+}
+
+func readResponseError(resp *http.Response) error {
+	result := responseStatusError{status: resp.StatusCode}
+	var problem struct {
+		Type   string `json:"type"`
+		Title  string `json:"title"`
+		Detail string `json:"detail"`
+		Errors []struct {
+			Message string `json:"message"`
+		} `json:"errors"`
+	}
+	// Use only public problem fields. Validation values and arbitrary response
+	// bodies can contain credentials or other request data.
+	if json.NewDecoder(io.LimitReader(resp.Body, 16<<10)).Decode(&problem) == nil {
+		result.problemType = problem.Type
+		var messages []string
+		for _, issue := range problem.Errors {
+			message := components.TerminalLine(issue.Message)
+			if message != "" && !slices.Contains(messages, message) {
+				messages = append(messages, message)
+			}
+		}
+		result.message = strings.Join(messages, " ")
+		if result.message == "" {
+			result.message = components.TerminalLine(problem.Detail)
+		}
+		if result.message == "" {
+			result.message = components.TerminalLine(problem.Title)
+		}
+	}
+	if result.message == "" && result.status == http.StatusUnauthorized {
+		return ErrUnauthorized
+	}
+	return result
 }
 
 // Client sends requests to the Stelis backend.
@@ -78,12 +131,8 @@ func (c Client) requestWithTimeout(ctx context.Context, timeout time.Duration, m
 		_ = resp.Body.Close()
 	}()
 
-	if resp.StatusCode == http.StatusUnauthorized {
-		return ErrUnauthorized
-	}
 	if resp.StatusCode != wantStatus {
-		// Response bodies can contain details that should never appear in the terminal.
-		return responseStatusError(resp.StatusCode)
+		return readResponseError(resp)
 	}
 	if output == nil {
 		return nil

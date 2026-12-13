@@ -29,7 +29,7 @@ func (c Client) Logout(ctx context.Context, token string) error {
 
 func (c Client) Register(ctx context.Context, credentials contracts.Credentials) error {
 	err := c.postJSON(ctx, requestTimeout, "/auth/register", "", credentials, http.StatusNoContent, nil)
-	if errors.Is(err, responseStatusError(http.StatusConflict)) {
+	if statusErr, ok := errors.AsType[responseStatusError](err); ok && statusErr.status == http.StatusConflict {
 		return ErrUsernameTaken
 	}
 	return err

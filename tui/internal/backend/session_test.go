@@ -75,11 +75,11 @@ func TestSessionRequests(t *testing.T) {
 func TestLoginResponseFailures(t *testing.T) {
 	const privateBody = "untrusted-password-value"
 	tests := []struct {
-		name   string
-		status int
-		body   string
+		name, body, message string
+		status              int
 	}{
 		{name: "unauthorized", status: 401, body: privateBody},
+		{name: "unauthorized problem", status: 401, body: `{"detail":"Wrong username or password."}`, message: "Wrong username or password."},
 		{name: "validation failure", status: 422, body: privateBody},
 		{name: "server failure", status: 500, body: privateBody},
 		{name: "redirect", status: 307},
@@ -107,6 +107,9 @@ func TestLoginResponseFailures(t *testing.T) {
 			}
 			if errors.Is(err, ErrUnauthorized) != (test.status == http.StatusUnauthorized) {
 				t.Errorf("unexpected authentication error for HTTP %d: %v", test.status, err)
+			}
+			if test.message != "" && err.Error() != test.message {
+				t.Errorf("error message = %q, want %q", err.Error(), test.message)
 			}
 		})
 	}

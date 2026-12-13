@@ -2,7 +2,6 @@ package screens
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 
@@ -116,7 +115,7 @@ func (s *loginScreen) Update(msg tea.Msg) (screen, tea.Cmd) {
 			}
 			return chats, nil
 		}
-		if errors.Is(msg.err, backend.ErrUnauthorized) {
+		if msg.err == backend.ErrUnauthorized {
 			s.status = "Wrong username or password."
 		} else {
 			s.status = fmt.Sprintf("Unable to sign in (%v).", msg.err)
