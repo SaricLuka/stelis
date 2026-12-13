@@ -24,12 +24,6 @@ type chatsResult struct {
 	err         error
 }
 
-type chatCreated struct {
-	screen *chatsScreen
-	chat   models.Chat
-	err    error
-}
-
 const newChat components.MenuItem = "+ start new chat"
 
 type savedChat struct{ models.Chat }
@@ -48,7 +42,6 @@ const (
 	chatsUnopened chatsState = iota
 	chatsLoading
 	chatsReady
-	chatsCreating
 )
 
 type chatsScreen struct {
@@ -99,8 +92,6 @@ func (s *chatsScreen) Update(msg tea.Msg) (screen, tea.Cmd) {
 	switch msg := msg.(type) {
 	case chatsResult:
 		return s.onChatsLoaded(msg)
-	case chatCreated:
-		return s.onChatCreated(msg)
 	case chatChoicesUnauthorized:
 		if msg.origin == s {
 			return s.expiredSession(msg.err), nil
@@ -109,9 +100,6 @@ func (s *chatsScreen) Update(msg tea.Msg) (screen, tea.Cmd) {
 	}
 	if s.confirm != nil {
 		return s.updateLogout(msg)
-	}
-	if s.creating() {
-		return s, nil
 	}
 	if key, ok := msg.(tea.KeyPressMsg); ok {
 		switch {
@@ -122,7 +110,7 @@ func (s *chatsScreen) Update(msg tea.Msg) (screen, tea.Cmd) {
 			case savedChat:
 				return newChatScreen(s, item.Chat), nil
 			case components.MenuItem:
-				return s, s.createChat()
+				return s.openDraft(), nil
 			}
 		}
 	}
@@ -171,41 +159,21 @@ func (s *chatsScreen) expiredSession(reason error) screen {
 	return &loginScreen{menu: s.menu, status: status}
 }
 
-func (s *chatsScreen) createChat() tea.Cmd {
+func (s *chatsScreen) openDraft() screen {
 	target := s.preferences().Default
 	switch {
-	case target.ConnectionID <= 0:
-		s.status = "Ctrl+X → /default-provider to choose a provider."
-		return nil
-	case target.Model == "":
-		s.status = "Ctrl+X → /default-model to choose a model."
-		return nil
-	case s.state == chatsLoading:
-		return nil
+	case target.ConnectionID <= 0 || target.Model == "":
+		s.status = "Ctrl+X → /default-chat to choose a connection and model."
+	case s.state != chatsLoading:
+		return newChatScreen(s, models.Chat{ConnectionID: target.ConnectionID, Model: target.Model, Title: "New chat"})
 	}
-	s.state = chatsCreating
-	s.status = "Starting chat…"
-	return func() tea.Msg {
-		chat, err := s.menu.client.CreateChat(s.menu.ctx, s.session.Token, contracts.ChatSettings{ChatTarget: target})
-		return chatCreated{screen: s, chat: chat, err: err}
-	}
+	return s
 }
 
-func (s *chatsScreen) onChatCreated(result chatCreated) (screen, tea.Cmd) {
-	if result.screen != s || !s.creating() {
-		return s, nil
-	}
-	s.state = chatsReady
-	if errors.Is(result.err, backend.ErrUnauthorized) {
-		return s.expiredSession(result.err), nil
-	}
-	if result.err != nil {
-		s.status = fmt.Sprintf("Unable to start chat (%v). Use /default-provider and /default-model to update your defaults.", result.err)
-		return s, nil
-	}
+func (s *chatsScreen) addChat(chat models.Chat) tea.Cmd {
 	s.status = ""
-	items := append([]list.Item{newChat, savedChat{result.chat}}, s.items.Items()[1:]...)
-	return newChatScreen(s, result.chat), s.items.SetItems(items)
+	items := append([]list.Item{newChat, savedChat{chat}}, s.items.Items()[1:]...)
+	return s.items.SetItems(items)
 }
 
 func (s *chatsScreen) preferences() config.ChatPreferences {
@@ -239,10 +207,9 @@ func (s *chatsScreen) commands() command.Catalog {
 	if s.confirm != nil {
 		return nil
 	}
-	return chatChoiceCommands(s, s, 0, s.preferences().Default, s.creating)
+	menu := chatMenu{chats: s}
+	return command.Catalog{menu.defaultCommand()}
 }
-
-func (s *chatsScreen) creating() bool { return s.state == chatsCreating }
 
 func (s *chatsScreen) View() components.ScreenView {
 	if s.confirm != nil {

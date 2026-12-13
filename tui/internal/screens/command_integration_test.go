@@ -48,6 +48,18 @@ func dispatchCommand(m *model, cmd tea.Cmd) {
 	}
 }
 
+func checkRequests(t *testing.T, requests <-chan string, want ...string) {
+	t.Helper()
+	if len(requests) != len(want) {
+		t.Fatalf("got %d requests, want %d", len(requests), len(want))
+	}
+	for _, expected := range want {
+		if got := <-requests; got != expected {
+			t.Fatalf("request = %q, want %q", got, expected)
+		}
+	}
+}
+
 func TestCommandKeysAndDropdowns(t *testing.T) {
 	m := newTestModel(t)
 	menu := m.active.(*mainMenu)

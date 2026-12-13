@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"charm.land/bubbles/v2/spinner"
-
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
@@ -37,6 +36,7 @@ type chatHistoryLoaded struct {
 }
 
 type chatMessageSent struct {
+	created  models.Chat
 	screen   *chatScreen
 	messages contracts.Messages
 	err      error
@@ -73,7 +73,8 @@ func newChatScreen(chats *chatsScreen, chat models.Chat) *chatScreen {
 func (*chatScreen) commandScreen() command.Screen { return command.Chat }
 
 func (s *chatScreen) commands() command.Catalog {
-	return chatChoiceCommands(s, s.chats, s.chat.ID, s.target(), s.busy)
+	menu := chatMenu{chats: s.chats, active: s}
+	return command.Catalog{menu.providerCommand(), menu.modelCommand()}
 }
 
 func (s *chatScreen) busy() bool {
@@ -94,6 +95,9 @@ func (s *chatScreen) target() contracts.ChatTarget {
 func (s *chatScreen) Init() tea.Cmd {
 	if s.state != chatUnopened {
 		return nil
+	}
+	if s.chat.ID == 0 {
+		return s.newComposer()
 	}
 	return s.loadHistory()
 }
@@ -152,24 +156,7 @@ func (s *chatScreen) Update(msg tea.Msg) (screen, tea.Cmd) {
 		s.status = fmt.Sprintf("%s %s", s.replySpinner.View(), msg.Time.Sub(s.sentAt).Truncate(time.Second))
 		return s, cmd
 	case chatMessageSent:
-		if msg.screen != s || s.state != chatSending {
-			return s, nil
-		}
-		if errors.Is(msg.err, backend.ErrUnauthorized) {
-			return s.chats.expiredSession(msg.err), nil
-		}
-		switch {
-		case errors.Is(msg.err, backend.ErrModelUnavailable):
-			s.status = "The selected model is no longer available. Press Ctrl+X and open /model to choose another."
-		case msg.err != nil:
-			s.status = msg.err.Error()
-		default:
-			s.status, s.draft = "", ""
-			s.messages = append(s.messages, msg.messages...)
-		}
-		cmd := s.newComposer()
-		s.updateTranscript()
-		return s, cmd
+		return s.onMessageSent(msg)
 	case chatChoicesUnauthorized:
 		if msg.origin == s {
 			return s.chats.expiredSession(msg.err), nil
@@ -216,6 +203,36 @@ func (s *chatScreen) Update(msg tea.Msg) (screen, tea.Cmd) {
 	return s, cmd
 }
 
+func (s *chatScreen) onMessageSent(msg chatMessageSent) (screen, tea.Cmd) {
+	if msg.screen != s || s.state != chatSending {
+		return s, nil
+	}
+	if errors.Is(msg.err, backend.ErrUnauthorized) {
+		return s.chats.expiredSession(msg.err), nil
+	}
+	var add tea.Cmd
+	// Creation and sending are separate requests. Reuse the new ID on retry
+	// even when the provider rejected the first message.
+	if msg.created.ID != 0 {
+		s.chat = msg.created
+		add = s.chats.addChat(msg.created)
+	}
+	switch {
+	case s.chat.ID == 0 && msg.err != nil:
+		s.status = fmt.Sprintf("Unable to start chat (%v).", msg.err)
+	case errors.Is(msg.err, backend.ErrModelUnavailable):
+		s.status = "The selected model is no longer available. Press Ctrl+X and open /model to choose another."
+	case msg.err != nil:
+		s.status = msg.err.Error()
+	default:
+		s.status, s.draft = "", ""
+		s.messages = append(s.messages, msg.messages...)
+	}
+	cmd := s.newComposer()
+	s.updateTranscript()
+	return s, tea.Batch(add, cmd)
+}
+
 func (s *chatScreen) send() tea.Cmd {
 	target := s.target()
 	switch {
@@ -237,9 +254,19 @@ func (s *chatScreen) send() tea.Cmd {
 	s.status = s.replySpinner.View() + " 0s"
 	s.content.form = nil
 	s.updateTranscript()
+	id := s.chat.ID
+	client, ctx, token := s.chats.menu.client, s.chats.menu.ctx, s.chats.session.Token
 	return tea.Batch(s.replySpinner.Tick, func() tea.Msg {
-		messages, err := s.chats.menu.client.SendMessage(s.chats.menu.ctx, s.chats.session.Token, s.chat.ID, input)
-		return chatMessageSent{screen: s, messages: messages, err: err}
+		result := chatMessageSent{screen: s}
+		if id == 0 {
+			result.created, result.err = client.CreateChat(ctx, token, contracts.ChatSettings{ChatTarget: target})
+			if result.err != nil {
+				return result
+			}
+			id = result.created.ID
+		}
+		result.messages, result.err = client.SendMessage(ctx, token, id, input)
+		return result
 	})
 }
 

@@ -220,9 +220,16 @@ func TestChatWorkflowPersistsDefaultsAndOverrides(t *testing.T) {
 		case "POST /chats/7/messages":
 			var message contracts.NewMessage
 			want := contracts.ChatTarget{ConnectionID: 22, Model: "other/model"}
-			if err := json.NewDecoder(r.Body).Decode(&message); err != nil ||
-				message.Content != "Hello" || message.Target == nil || *message.Target != want {
-				t.Errorf("unexpected message with override: %+v, %v", message, err)
+			if err := json.NewDecoder(r.Body).Decode(&message); err != nil {
+				t.Error(err)
+			}
+			if message.Content == "First" && message.Target == nil {
+				w.WriteHeader(http.StatusCreated)
+				_, _ = w.Write([]byte(`[{"id":1,"role":"assistant","content":"First reply"}]`))
+				return
+			}
+			if message.Content != "Hello" || message.Target == nil || *message.Target != want {
+				t.Errorf("unexpected message with override: %+v", message)
 			}
 			w.WriteHeader(http.StatusCreated)
 			_, _ = w.Write([]byte(`[{"id":2,"role":"user","content":"Hello"},{"id":3,"role":"assistant","content":"Test reply"}]`))
@@ -245,8 +252,8 @@ func TestChatWorkflowPersistsDefaultsAndOverrides(t *testing.T) {
 	m.active = chats
 	loadChats := chats.Init()
 	if cmd := press(m, tea.KeyEnter); cmd != nil || m.active != chats ||
-		!strings.Contains(m.View().Content, "/default-provider") {
-		t.Fatal("starting before defaults are set should show the provider command and stay on Chats")
+		!strings.Contains(m.View().Content, "/default-chat") {
+		t.Fatal("starting before defaults are set should show the default chat command and stay on Chats")
 	}
 
 	run := func(text string) tea.Cmd {
@@ -266,9 +273,9 @@ func TestChatWorkflowPersistsDefaultsAndOverrides(t *testing.T) {
 		}
 		press(m, tea.KeyEnter)
 	}
-	loadProviders := run("default-provider")
+	loadProviders := run("default-chat")
 	if loadProviders == nil {
-		t.Fatal("default-provider should be available while chats are loading")
+		t.Fatal("default-chat should be available while chats are loading")
 	}
 	prompt := m.prompt
 	m.Update(loadChats())
@@ -276,20 +283,63 @@ func TestChatWorkflowPersistsDefaultsAndOverrides(t *testing.T) {
 		t.Fatal("loading the chat list should preserve the picker and finish loading")
 	}
 	m.Update(loadProviders())
+	if !strings.Contains(m.View().Content, "Default chat (1/2)") {
+		t.Fatal("expected the connection step")
+	}
+	dispatchCommand(m, press(m, tea.KeyEnter))
+	if m.prompt != prompt || !strings.Contains(m.View().Content, "Default chat (2/2) · Choose model for Personal") || chats.preferences().Default != (contracts.ChatTarget{}) {
+		t.Fatal("choosing a connection should advance to the model step without saving")
+	}
 	press(m, tea.KeyEnter)
-	pick("default-model", "")
 	if _, footer, _ := strings.Cut(m.View().Content, "Commands: Ctrl+X"); !strings.Contains(footer, "Default: Personal · model default-model") {
 		t.Fatal("expected the default connection name and model after the footer shortcuts")
 	}
-	create := m.route(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if create == nil {
-		t.Fatal("configured defaults should allow starting a chat")
+	previous := chats.preferences().Default
+	loadProviders = run("default-chat")
+	m.Update(loadProviders())
+	typeText(m, "Work")
+	dispatchCommand(m, press(m, tea.KeyEnter))
+	if !strings.Contains(m.View().Content, "Enter model ID…") {
+		t.Fatal("manual default model entry should remain available if listing fails")
 	}
-	load := m.route(create())
-	m.Update(load())
+	press(m, tea.KeyEnter)
+	press(m, tea.KeyEsc)
+	if m.prompt == nil || !strings.Contains(m.View().Content, "/default-chat") || chats.preferences().Default != previous {
+		t.Fatal("canceling should return to commands and preserve both previous defaults")
+	}
+	press(m, tea.KeyEsc)
+	press(m, tea.KeyEnter)
 	chat := m.active.(*chatScreen)
-	if !strings.Contains(m.View().Content, "Saved message") {
-		t.Fatal("expected saved history in the transcript")
+	if chat.chat.ID != 0 || chat.state != chatComposing || len(chats.items.Items()) != 1 {
+		t.Fatal("opening a draft should not create a chat")
+	}
+	press(m, tea.KeyEnter)
+	if chat.state != chatComposing || !strings.Contains(m.View().Content, "Message must be nonblank") {
+		t.Fatal("blank submission should stay in the draft")
+	}
+	pick("provider", "PROVIDER B")
+	if chat.target().ConnectionID != 22 || chats.preferences().Default.ConnectionID != 11 {
+		t.Fatal("draft choice changed the defaults")
+	}
+	press(m, tea.KeyEsc)
+	if m.active != chats || len(chats.items.Items()) != 1 {
+		t.Fatal("leaving the draft should discard it")
+	}
+	press(m, tea.KeyEnter)
+	chat = m.active.(*chatScreen)
+	send := func(text string) {
+		m.Update(tea.PasteMsg{Content: text})
+		for cmd := m.route(tea.KeyPressMsg{Code: tea.KeyEnter}); cmd != nil; {
+			if chat.state == chatSending {
+				dispatchCommand(m, cmd)
+				break
+			}
+			cmd = m.route(cmd())
+		}
+	}
+	send("First")
+	if chat.chat.ID != 7 || len(chats.items.Items()) != 2 || !strings.Contains(m.View().Content, "First reply") {
+		t.Fatal("first send should create a chat and show the reply")
 	}
 
 	pick("provider", "PROVIDER B")
@@ -317,14 +367,7 @@ func TestChatWorkflowPersistsDefaultsAndOverrides(t *testing.T) {
 	if _, footer, _ := strings.Cut(m.View().Content, "Commands: Ctrl+X"); !strings.Contains(footer, "Work · model other/model") {
 		t.Fatal("expected the current connection name and model after the footer shortcuts")
 	}
-	m.Update(tea.PasteMsg{Content: "Hello"})
-	for cmd := m.route(tea.KeyPressMsg{Code: tea.KeyEnter}); cmd != nil; {
-		if chat.state == chatSending {
-			dispatchCommand(m, cmd)
-			break
-		}
-		cmd = m.route(cmd())
-	}
+	send("Hello")
 	if view := m.View().Content; !strings.Contains(view, "Test reply") || !strings.Contains(view, "Hello") {
 		t.Fatalf("expected the completed turn in chat:\n%s", view)
 	}
@@ -342,11 +385,28 @@ func TestChatWorkflowPersistsDefaultsAndOverrides(t *testing.T) {
 	menu.settings = saved
 	press(m, tea.KeyEsc)
 	press(m, tea.KeyDown)
-	load = m.route(tea.KeyPressMsg{Code: tea.KeyEnter})
+	load := m.route(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m.Update(load())
 	reopened := m.active.(*chatScreen)
-	if reopened == chat || reopened.target() != preferences.Chats[7] {
+	if reopened == chat || reopened.target() != preferences.Chats[7] || !strings.Contains(m.View().Content, "Saved message") {
 		t.Fatal("reopening should apply saved selections to a fresh screen")
+	}
+
+	press(m, tea.KeyEsc)
+	loadProviders = run("default-chat")
+	m.Update(loadProviders())
+	typeText(m, "Work")
+	dispatchCommand(m, press(m, tea.KeyEnter))
+	press(m, tea.KeyEnter)
+	m.Update(tea.PasteMsg{Content: "manual-model"})
+	dispatchCommand(m, press(m, tea.KeyEnter))
+	updated, err := file.LoadOrCreate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	account := updated.Accounts["alex"]
+	if account.Default != (contracts.ChatTarget{ConnectionID: 22, Model: "manual-model"}) || account.Chats[7] != preferences.Chats[7] {
+		t.Fatal("manual entry should save both defaults and preserve chat overrides")
 	}
 }
 
@@ -375,4 +435,41 @@ func TestReplySpinner(t *testing.T) {
 	if _, cmd := chat.Update(tick); cmd != nil || chat.status != first+" 0s" {
 		t.Fatal("previous tick affected new request")
 	}
+}
+
+func TestFirstMessageRetryReusesChat(t *testing.T) {
+	requests := make(chan string, 6)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests <- r.Method + " " + r.URL.Path
+		switch len(requests) {
+		case 1, 3:
+			w.WriteHeader(http.StatusBadGateway)
+		case 2:
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`[{"id":42,"connectionId":11,"model":"example"}]`))
+		default:
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`[{"id":1,"role":"user","content":"Hello"},{"id":2,"role":"assistant","content":"Reply"}]`))
+		}
+	}))
+	defer server.Close()
+	m := newTestModel(t)
+	m.menu.client = backend.NewClient(server.URL)
+	chats := newChatsScreen(m.menu, config.Session{Token: "session"})
+	chat := newChatScreen(chats, models.Chat{ConnectionID: 11, Model: "example"})
+	m.active = chat
+	chat.draft = "Hello"
+	dispatchCommand(m, chat.send())
+	if chat.chat.ID != 0 || chat.draft != "Hello" || len(chats.items.Items()) != 1 {
+		t.Fatal("creation failure should keep an unsaved draft")
+	}
+	dispatchCommand(m, chat.send())
+	if chat.chat.ID != 42 || chat.draft != "Hello" || len(chats.items.Items()) != 2 {
+		t.Fatal("message failure should retain the created chat and input")
+	}
+	dispatchCommand(m, chat.send())
+	if chat.draft != "" || len(chat.messages) != 2 || len(chats.items.Items()) != 2 {
+		t.Fatal("retry should complete the original chat")
+	}
+	checkRequests(t, requests, "POST /chats", "POST /chats", "POST /chats/42/messages", "POST /chats/42/messages")
 }

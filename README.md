@@ -20,18 +20,22 @@ Enter to retry or Esc to go back. In the login form, use Tab to advance and
 Shift+Tab to go back a field. Enter advances from username and submits from
 password. Esc returns to the welcome menu. After signing in, the list shows
 `+ start new chat` followed by saved chat titles. For a first chat, create an API
-connection through `POST /api-connections`, then use Ctrl+X on the chat list to
-run `/default-provider` and `/default-model`. Select **+ start new chat** to
-start with those defaults, or select a saved chat to open its history. Type a
-message and press Enter to send. A spinner shows the elapsed time until the
-reply arrives. Use the mouse wheel or ↑/↓ to scroll through
-messages, PgUp/PgDn to move a page at a time, and Esc to return to the chat list.
+connection through `POST /api-connections`. Then run `/default-chat` from the
+chat list. Choose a saved connection, then a model. Esc cancels without
+changing your defaults.
+
+Select **+ start new chat** to open a local draft with those defaults, or
+select a saved chat to open its history. Press Enter to send. A spinner
+shows the elapsed time until the reply arrives. The first send creates the
+chat. Esc discards an unsent draft and its provider and model selections.
+Use the mouse wheel or ↑/↓ to scroll through messages, PgUp/PgDn to move a
+page at a time, and Esc to return to the chat list.
 
 Inside a chat, use Ctrl+X and run `/provider` or `/model` to change that chat's
 selection. Changing the provider connection clears the model so you can select
 one for the new connection. The selected provider receives the saved
 conversation history with the next message. To enter a model ID manually,
-select **Enter model ID…** from the `/model` or `/default-model` dropdown
+select **Enter model ID…** in `/model` or the second step of `/default-chat`
 and submit the form.
 
 Back from the chat list opens a logout prompt. Use ←/→ to choose and Enter to
@@ -164,7 +168,7 @@ tui/
     config/           Per-user JSON settings for the TUI
     screens/          Root navigation and individual screen models
       main.go         Main menu model and choices
-      chat_commands.go  Provider and model command choices
+      chat_commands.go  Default and per-chat connection and model choices
     theme/            Default and high-contrast terminal styles
 scripts/              Build, development, and PostgreSQL setup scripts
 docs/                 Project documentation
