@@ -3,6 +3,7 @@ package screens
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 
 	"charm.land/bubbles/v2/list"
@@ -92,6 +93,11 @@ func (s *chatsScreen) Update(msg tea.Msg) (screen, tea.Cmd) {
 	switch msg := msg.(type) {
 	case chatsResult:
 		return s.onChatsLoaded(msg)
+	case connectionChanged:
+		if msg.origin != s {
+			return s, nil
+		}
+		return s.onConnectionChanged(msg)
 	case chatChoicesUnauthorized:
 		if msg.origin == s {
 			return s.expiredSession(msg.err), nil
@@ -180,6 +186,14 @@ func (s *chatsScreen) preferences() config.ChatPreferences {
 	return s.menu.settings.Accounts[s.session.Username]
 }
 
+func (s *chatsScreen) copyPreferences() config.ChatPreferences {
+	prefs := s.preferences()
+	chats := make(map[int64]contracts.ChatTarget, len(prefs.Chats))
+	maps.Copy(chats, prefs.Chats)
+	prefs.Chats = chats
+	return prefs
+}
+
 func (s *chatsScreen) saveTarget(chatID int64, target contracts.ChatTarget) error {
 	updated := s.menu.settings.WithChatTarget(s.session.Username, chatID, target)
 	if err := s.menu.saveSettings(updated); err != nil {
@@ -208,7 +222,7 @@ func (s *chatsScreen) commands() command.Catalog {
 		return nil
 	}
 	menu := chatMenu{chats: s}
-	return command.Catalog{menu.defaultCommand()}
+	return command.Catalog{menu.defaultCommand(), menu.connectionCommand()}
 }
 
 func (s *chatsScreen) View() components.ScreenView {
@@ -230,4 +244,32 @@ func (s *chatsScreen) View() components.ScreenView {
 		FooterStatus: footerStatus,
 		Widget:       &s.items,
 	}
+}
+
+// Apply the same list and preference changes for explicit deletes and
+// chats deleted by the database when their connection is removed.
+func (s *chatsScreen) applyChatChanges(prefs config.ChatPreferences, removed map[int64]bool) tea.Cmd {
+	before := s.preferences()
+	for id := range removed {
+		delete(prefs.Chats, id)
+	}
+	if prefs.Default != before.Default || !maps.Equal(prefs.Chats, before.Chats) {
+		// The server already applied the change. Keep the new targets in memory
+		// even if writing the settings file fails.
+		s.menu.settings = s.menu.settings.WithChatPreferences(s.session.Username, prefs)
+		if err := s.menu.save(s.menu.settings); err != nil {
+			s.sessionStatus = "Unable to save updated chat preferences."
+		}
+	}
+	if len(removed) == 0 {
+		return nil
+	}
+	items := []list.Item{newChat}
+	for _, item := range s.items.Items() {
+		if chat, ok := item.(savedChat); ok && !removed[chat.ID] {
+			items = append(items, chat)
+		}
+	}
+	s.items.ResetSelected()
+	return s.items.SetItems(items)
 }

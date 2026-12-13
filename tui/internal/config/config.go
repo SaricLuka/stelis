@@ -47,6 +47,10 @@ func (c Config) WithChatTarget(username string, chatID int64, target contracts.C
 		chats[chatID] = target
 		preferences.Chats = chats
 	}
+	return c.WithChatPreferences(username, preferences)
+}
+
+func (c Config) WithChatPreferences(username string, preferences ChatPreferences) Config {
 	accounts := make(map[string]ChatPreferences, len(c.Accounts)+1)
 	maps.Copy(accounts, c.Accounts)
 	accounts[username] = preferences

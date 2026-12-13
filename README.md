@@ -19,8 +19,10 @@ Selecting Login checks server availability first. If the check fails, press
 Enter to retry or Esc to go back. In the login form, use Tab to advance and
 Shift+Tab to go back a field. Enter advances from username and submits from
 password. Esc returns to the welcome menu. After signing in, the list shows
-`+ start new chat` followed by saved chat titles. For a first chat, create an API
-connection through `POST /api-connections`. Then run `/default-chat` from the
+`+ start new chat` followed by saved chat titles. For a first chat, press Ctrl+X,
+open `/connection`, and choose **New connection**. Select a provider and give
+the connection a name. If you enter an API key, supply your account password
+to encrypt it. Both fields are masked. Then run `/default-chat` from the
 chat list. Choose a saved connection, then a model. Esc cancels without
 changing your defaults.
 
@@ -30,6 +32,12 @@ shows the elapsed time until the reply arrives. The first send creates the
 chat. Esc discards an unsent draft and its provider and model selections.
 Use the mouse wheel or ↑/↓ to scroll through messages, PgUp/PgDn to move a
 page at a time, and Esc to return to the chat list.
+
+Use `/connection` from the chat list or an open chat to edit or delete a
+connection. Editing lets you keep, replace, or remove a saved key. Changing
+providers clears the previous key and affected model selections. **Deleting
+a connection permanently deletes its associated chats and messages.** The
+confirmation defaults to Cancel.
 
 Inside a chat, use Ctrl+X and run `/provider` or `/model` to change that chat's
 selection. Changing the provider connection clears the model so you can select
@@ -169,6 +177,7 @@ tui/
     screens/          Root navigation and individual screen models
       main.go         Main menu model and choices
       chat_commands.go  Default and per-chat connection and model choices
+      connection.go     Connection forms and provider selection
     theme/            Default and high-contrast terminal styles
 scripts/              Build, development, and PostgreSQL setup scripts
 docs/                 Project documentation

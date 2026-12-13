@@ -74,7 +74,7 @@ func (*chatScreen) commandScreen() command.Screen { return command.Chat }
 
 func (s *chatScreen) commands() command.Catalog {
 	menu := chatMenu{chats: s.chats, active: s}
-	return command.Catalog{menu.providerCommand(), menu.modelCommand()}
+	return command.Catalog{menu.providerCommand(), menu.modelCommand(), menu.connectionCommand()}
 }
 
 func (s *chatScreen) busy() bool {
@@ -157,6 +157,11 @@ func (s *chatScreen) Update(msg tea.Msg) (screen, tea.Cmd) {
 		return s, cmd
 	case chatMessageSent:
 		return s.onMessageSent(msg)
+	case connectionChanged:
+		if msg.origin != s {
+			return s, nil
+		}
+		return s.chats.onConnectionChanged(msg)
 	case chatChoicesUnauthorized:
 		if msg.origin == s {
 			return s.chats.expiredSession(msg.err), nil

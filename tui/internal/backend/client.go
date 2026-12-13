@@ -24,9 +24,10 @@ const requestTimeout = 5 * time.Second
 var ErrUnauthorized = errors.New("the server rejected authentication")
 
 type responseStatusError struct {
-	status      int
-	problemType string
-	message     string
+	status          int
+	bearerChallenge bool
+	problemType     string
+	message         string
 }
 
 func (err responseStatusError) Error() string {
@@ -44,7 +45,10 @@ func (err responseStatusError) Is(target error) bool {
 }
 
 func readResponseError(resp *http.Response) error {
-	result := responseStatusError{status: resp.StatusCode}
+	result := responseStatusError{
+		status:          resp.StatusCode,
+		bearerChallenge: strings.EqualFold(resp.Header.Get("WWW-Authenticate"), "Bearer"),
+	}
 	var problem struct {
 		Type   string `json:"type"`
 		Title  string `json:"title"`
@@ -100,11 +104,15 @@ func (c Client) request(ctx context.Context, method, path, token string, wantSta
 }
 
 func (c Client) postJSON(ctx context.Context, timeout time.Duration, path, token string, input any, wantStatus int, output any) error {
+	return c.sendJSON(ctx, timeout, http.MethodPost, path, token, input, wantStatus, output)
+}
+
+func (c Client) sendJSON(ctx context.Context, timeout time.Duration, method, path, token string, input any, wantStatus int, output any) error {
 	body, err := json.Marshal(input)
 	if err != nil {
 		return errors.New("unable to prepare the request body")
 	}
-	return c.requestWithTimeout(ctx, timeout, http.MethodPost, path, token, bytes.NewReader(body), wantStatus, output)
+	return c.requestWithTimeout(ctx, timeout, method, path, token, bytes.NewReader(body), wantStatus, output)
 }
 
 func (c Client) requestWithTimeout(ctx context.Context, timeout time.Duration, method, path, token string, body io.Reader, wantStatus int, output any) error {

@@ -48,6 +48,13 @@ func dispatchCommand(m *model, cmd tea.Cmd) {
 	}
 }
 
+func expectText(t *testing.T, m *model, text string) {
+	t.Helper()
+	if !strings.Contains(ansi.Strip(m.View().Content), text) {
+		t.Fatalf("missing %q in %s", text, ansi.Strip(m.View().Content))
+	}
+}
+
 func checkRequests(t *testing.T, requests <-chan string, want ...string) {
 	t.Helper()
 	if len(requests) != len(want) {

@@ -136,7 +136,7 @@ func (m chatMenu) providerChoices(ctx context.Context) (command.Output, error) {
 		return menu, err
 	}
 	if len(connections) == 0 {
-		menu.Lines = []string{"No connections. Create one through the Stelis API."}
+		menu.Lines = []string{"No connections. Use /connection to create one."}
 		return menu, nil
 	}
 	providers, err := client.ListProviders(ctx, token)
