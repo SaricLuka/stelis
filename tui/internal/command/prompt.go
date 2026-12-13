@@ -1,10 +1,8 @@
 package command
 
 import (
-	"fmt"
-	"slices"
+	"context"
 	"strings"
-	"unicode"
 
 	"charm.land/bubbles/v2/list"
 	"charm.land/bubbles/v2/textinput"
@@ -15,17 +13,40 @@ import (
 )
 
 type Prompt struct {
-	input       textinput.Model
-	commands    Catalog
-	output      Output
-	suggestions components.MenuList
+	ctx        context.Context
+	cancelLoad context.CancelFunc
+	appearance *theme.Appearance
+	input      textinput.Model
+	width      int
+	commands   []Choice
+	searching  bool
+	options    components.MenuList
+	output     Output
+	form       *promptForm
 }
 
-func NewPrompt(commands Catalog, screen Screen, appearance *theme.Appearance, width int) *Prompt {
+// Message delivers a command result or form update to its originating prompt.
+type Message struct {
+	prompt *Prompt
+	output Output
+	form   *promptForm
+	input  tea.Msg
+}
+
+func NewPrompt(ctx context.Context, commands Catalog, screen Screen, appearance *theme.Appearance, width int) *Prompt {
 	prompt := &Prompt{
-		input:       textinput.New(),
-		commands:    commands.forScreen(screen),
-		suggestions: components.NewMenuList(nil, appearance, move),
+		ctx:        ctx,
+		appearance: appearance,
+		input:      textinput.New(),
+		searching:  true,
+		options:    components.NewMenuList(nil, appearance, move),
+	}
+	available := commands.forScreen(screen)
+	for _, cmd := range available {
+		prompt.commands = append(prompt.commands, Choice{
+			Label:  "/" + cmd.Name,
+			Select: func() Output { return cmd.Open(available) },
+		})
 	}
 	prompt.input.Prompt = "/"
 	styles := prompt.input.Styles()
@@ -36,145 +57,171 @@ func NewPrompt(commands Catalog, screen Screen, appearance *theme.Appearance, wi
 	}
 	prompt.input.SetStyles(styles)
 	prompt.Resize(width)
-	prompt.refreshSuggestions()
+	prompt.refreshOptions()
 	return prompt
 }
 
 func (p *Prompt) Resize(width int) {
-	p.input.SetWidth(max(1, width-1)) // Leave one column for the slash.
-}
-
-func (p *Prompt) HandleKey(key tea.KeyPressMsg) (bool, tea.Cmd) {
-	switch {
-	case closePrompt.Matches(key):
-		return true, nil
-	case run.Matches(key):
-		p.output = p.commands.run(p.input.Value())
-		return p.output.Heading == "", p.output.Cmd
-	case complete.Matches(key):
-		p.complete()
-		return false, nil
-	case move.Matches(key):
-		if p.output.Heading == "" {
-			return false, p.suggestions.Update(key)
-		}
-		return false, nil
-	default:
-		return false, p.UpdateInput(key)
-	}
-}
-
-func (p *Prompt) UpdateInput(msg tea.Msg) tea.Cmd {
-	value, cursor := p.input.Value(), p.input.Position()
-	var cmd tea.Cmd
-	p.input, cmd = p.input.Update(msg)
-	edited := p.input.Value() != value
-	if edited {
-		p.output = Output{}
-	}
-	if edited || p.input.Position() != cursor {
-		p.refreshSuggestions()
-	}
-	return cmd
-}
-
-type commandSuggestion struct {
-	value       string
-	commandName bool
-}
-
-func (s commandSuggestion) FilterValue() string {
-	if s.commandName {
-		return "/" + s.value
-	}
-	return s.value
-}
-
-// wordBounds finds the current word using rune offsets, as used by Bubbles.
-// The prefix ends at the cursor, while completion replaces the whole word.
-func wordBounds(value []rune, cursor int) (start, end int) {
-	start, end = cursor, cursor
-	for start > 0 && !unicode.IsSpace(value[start-1]) {
-		start--
-	}
-	for end < len(value) && !unicode.IsSpace(value[end]) {
-		end++
-	}
-	return start, end
-}
-
-func (p *Prompt) refreshSuggestions() {
-	value := []rune(p.input.Value())
-	cursor := p.input.Position()
-	start, _ := wordBounds(value, cursor)
-	previous := strings.Fields(string(value[:start]))
-	commandName := len(previous) == 0
-	var choices []string
-	if commandName {
-		choices = p.commands.Names()
-	} else if command := p.commands.Lookup(previous[0]); command != nil && command.Choices != nil {
-		choices = command.Choices(previous[1:], p.commands)
-	}
-
-	prefix := strings.ToLower(string(value[start:cursor]))
-	items := make([]list.Item, 0, len(choices))
-	for _, choice := range choices {
-		if strings.HasPrefix(strings.ToLower(choice), prefix) {
-			items = append(items, commandSuggestion{value: choice, commandName: commandName})
-		}
-	}
-	slices.SortFunc(items, func(a, b list.Item) int { return strings.Compare(a.FilterValue(), b.FilterValue()) })
-	p.suggestions.SetItems(items)
-	p.suggestions.ResetSelected()
-}
-
-func (p *Prompt) complete() {
-	suggestion, ok := p.suggestions.SelectedItem().(commandSuggestion)
-	if p.output.Heading != "" || !ok {
-		return
-	}
-	value := []rune(p.input.Value())
-	start, end := wordBounds(value, p.input.Position())
-	choice := suggestion.value
-	if suggestion.commandName && end == len(value) {
-		// Completing a command with argument choices starts its first argument.
-		if cmd := p.commands.Lookup(choice); cmd != nil && cmd.Choices != nil {
-			choice += " "
-		}
-	}
-	p.input.SetValue(string(value[:start]) + choice + string(value[end:]))
-	p.input.SetCursor(start + len([]rune(choice)))
-	p.refreshSuggestions()
+	p.width = width
+	// Both prompts use ASCII, so their byte length is also their column width.
+	p.input.SetWidth(max(1, width-len(p.input.Prompt)))
 }
 
 func (p *Prompt) Focus() tea.Cmd { return p.input.Focus() }
 
-func (p *Prompt) Value() string { return p.input.Value() }
-
-type suggestionPosition struct {
-	selected int
-	total    int
-}
-
-func (p suggestionPosition) String() string {
-	return fmt.Sprintf("%d/%d", p.selected, p.total)
-}
-
-func (p *Prompt) Panel() components.Panel {
-	panel := components.Panel{Input: p.input.View()}
-	total := len(p.suggestions.Items())
-	switch {
-	case p.output.Heading != "":
-		panel.Heading, panel.Lines = p.output.Heading, p.output.Lines
-	case total == 0:
-		panel.Lines = []string{"No matches"}
-	default:
-		panel.Options = &p.suggestions
-		panel.Shortcuts = append(panel.Shortcuts, suggestionPosition{
-			selected: p.suggestions.Index() + 1,
-			total:    total,
-		})
+func (p *Prompt) Close() {
+	if p.cancelLoad != nil {
+		p.cancelLoad()
 	}
-	panel.Shortcuts = append(panel.Shortcuts, move, run, complete, closePrompt)
+}
+
+func (p *Prompt) Update(msg tea.Msg) (bool, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.KeyPressMsg:
+		return p.handleKey(msg)
+	case Message:
+		return p.handleMessage(msg)
+	default:
+		if p.form != nil {
+			return p.updateForm(msg)
+		}
+		return false, p.UpdateInput(msg)
+	}
+}
+
+func (p *Prompt) handleKey(key tea.KeyPressMsg) (bool, tea.Cmd) {
+	switch {
+	case closePrompt.Matches(key):
+		return true, nil
+	case p.form != nil:
+		return p.updateForm(key)
+	case p.choiceShortcut().Matches(key):
+		if choice, ok := p.options.SelectedItem().(Choice); ok {
+			return p.show(choice.Select())
+		}
+	case move.Matches(key):
+		return false, p.options.Update(key)
+	default:
+		return false, p.UpdateInput(key)
+	}
+	return false, nil
+}
+
+func (p *Prompt) handleMessage(msg Message) (bool, tea.Cmd) {
+	if p != msg.prompt || p.form != msg.form {
+		return false, nil
+	}
+	if msg.form != nil {
+		return p.updateForm(msg.input)
+	}
+	p.cancelLoad()
+	p.cancelLoad = nil
+	return p.show(msg.output)
+}
+
+func (p *Prompt) hasFilter() bool {
+	return p.searching || len(p.output.Choices) > 0
+}
+
+func (p *Prompt) UpdateInput(msg tea.Msg) tea.Cmd {
+	if !p.hasFilter() {
+		return nil
+	}
+	value := p.input.Value()
+	var cmd tea.Cmd
+	p.input, cmd = p.input.Update(msg)
+	if p.input.Value() != value {
+		p.refreshOptions()
+	}
+	return cmd
+}
+
+func (p *Prompt) refreshOptions() {
+	query := strings.ToLower(strings.TrimSpace(p.input.Value()))
+	choices := p.output.Choices
+	matches := strings.Contains
+	if p.searching {
+		choices = p.commands
+		matches = strings.HasPrefix
+		query = "/" + strings.TrimPrefix(query, "/")
+	}
+
+	var items []list.Item
+	for _, choice := range choices {
+		if matches(strings.ToLower(choice.Label), query) {
+			items = append(items, choice)
+		}
+	}
+	p.options.SetItems(items)
+	p.options.ResetSelected()
+}
+
+func (p *Prompt) show(output Output) (bool, tea.Cmd) {
+	p.searching = false
+	if output.failure != "" {
+		lines := []string{output.failure}
+		if len(p.output.Choices) > 0 {
+			p.output.Lines = lines
+			return false, nil
+		}
+		output = Output{Heading: "Command error", Lines: lines}
+	}
+	p.output = output
+	p.input.Reset()
+	p.input.Prompt = "Filter: "
+	p.Resize(p.width)
+	p.refreshOptions()
+	switch {
+	case output.Load != nil:
+		ctx, cancel := context.WithCancel(p.ctx)
+		p.cancelLoad = cancel
+		return false, func() tea.Msg {
+			return Message{prompt: p, output: output.Load(ctx)}
+		}
+	case output.Form != nil:
+		return false, p.startForm()
+	default:
+		return output.Heading == "" && len(output.Choices) == 0, output.Cmd
+	}
+}
+
+func (p *Prompt) Layout(view components.ScreenView, size tea.WindowSizeMsg) components.ScreenLayout {
+	if p.form != nil {
+		view = components.ScreenView{
+			Header: p.output.Heading,
+			Status: strings.Join(p.output.Lines, "\n"),
+			Widget: p.form,
+			Footer: append(p.form.shortcuts, closePrompt),
+		}
+		return view.Layout(*p.appearance, size, nil)
+	}
+	panel := p.panel()
+	return view.Layout(*p.appearance, size, &panel)
+}
+
+func (p *Prompt) panel() components.Panel {
+	panel := components.Panel{Heading: p.output.Heading, Lines: p.output.Lines}
+	if p.hasFilter() {
+		panel.Input = p.input.View()
+		panel.Options = &p.options
+		if len(p.options.Items()) == 0 {
+			message := "No matching choices."
+			if p.searching {
+				message = "No matching commands."
+			}
+			panel.Lines = append([]string{message}, panel.Lines...)
+		}
+	}
+	if len(p.options.Items()) > 0 {
+		panel.Shortcuts = append(panel.Shortcuts, move, p.choiceShortcut())
+	}
+	panel.Shortcuts = append(panel.Shortcuts, closePrompt)
 	return panel
+}
+
+func (p *Prompt) choiceShortcut() components.Shortcut {
+	if p.searching {
+		return openCommand
+	}
+	return selectOption
 }

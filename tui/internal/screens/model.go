@@ -28,6 +28,7 @@ type screenCommands interface {
 
 // model routes input to the active screen and handles terminal-wide events.
 type model struct {
+	ctx        context.Context
 	active     screen
 	size       tea.WindowSizeMsg
 	appearance *theme.Appearance
@@ -53,6 +54,7 @@ func New(ctx context.Context, settings config.Config, save func(config.Config) e
 		active = newChatsScreen(menu, *session)
 	}
 	return &model{
+		ctx:        ctx,
 		active:     active,
 		size:       tea.WindowSizeMsg{Width: 80, Height: 24},
 		appearance: appearance,
@@ -66,6 +68,7 @@ func (m *model) Init() tea.Cmd {
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if key, ok := msg.(tea.KeyPressMsg); ok && components.Quit.Matches(key) {
+		m.closePrompt()
 		return m, tea.Quit
 	}
 	cmd := m.route(msg)
@@ -82,39 +85,55 @@ func (m *model) route(msg tea.Msg) tea.Cmd {
 		return nil
 	case tea.KeyPressMsg:
 		if m.prompt != nil {
-			appearance := *m.appearance
-			closePrompt, cmd := m.prompt.HandleKey(msg)
-			if closePrompt {
-				m.prompt = nil
-			}
-			if *m.appearance != appearance {
-				// Huh rebuilds its cached group view on Update, even at the same size.
-				return tea.Batch(cmd, m.updateActive(appearanceChanged{}))
-			}
-			return cmd
+			return m.updatePrompt(msg)
 		}
 		if command.Open.Matches(msg) {
 			commands := m.commands
 			if local, ok := m.active.(screenCommands); ok {
 				commands = slices.Concat(commands, local.commands())
 			}
-			m.prompt = command.NewPrompt(commands, m.active.commandScreen(), m.appearance, m.size.Width)
+			m.prompt = command.NewPrompt(m.ctx, commands, m.active.commandScreen(), m.appearance, m.size.Width)
 			return m.prompt.Focus()
 		}
 	case tea.PasteMsg:
 		if m.prompt != nil {
-			return m.prompt.UpdateInput(msg)
+			return m.updatePrompt(msg)
 		}
+	case command.Message:
+		if m.prompt != nil {
+			return m.updatePrompt(msg)
+		}
+		return nil
 	}
 
 	return m.updateActive(msg)
+}
+
+func (m *model) updatePrompt(msg tea.Msg) tea.Cmd {
+	appearance := *m.appearance
+	closePrompt, cmd := m.prompt.Update(msg)
+	if closePrompt {
+		m.closePrompt()
+	}
+	if *m.appearance != appearance {
+		// Huh rebuilds its cached group view on Update, even at the same size.
+		return tea.Batch(cmd, m.updateActive(appearanceChanged{}))
+	}
+	return cmd
+}
+
+func (m *model) closePrompt() {
+	if m.prompt != nil {
+		m.prompt.Close()
+		m.prompt = nil
+	}
 }
 
 func (m *model) updateActive(msg tea.Msg) tea.Cmd {
 	scope := m.active.commandScreen()
 	next, cmd := m.active.Update(msg)
 	if next != m.active {
-		m.prompt = nil
+		m.closePrompt()
 		m.active = next
 		return tea.Batch(cmd, m.active.Init())
 	}
@@ -123,7 +142,7 @@ func (m *model) updateActive(msg tea.Msg) tea.Cmd {
 	}
 	if m.active.commandScreen() != scope {
 		// Opening or closing a confirmation can change scope within the same screen.
-		m.prompt = nil
+		m.closePrompt()
 		return cmd
 	}
 	// Background messages can update a screen while its keyboard input goes to the prompt.
@@ -133,8 +152,7 @@ func (m *model) updateActive(msg tea.Msg) tea.Cmd {
 func (m *model) layout() components.ScreenLayout {
 	view := m.active.View()
 	if m.prompt != nil {
-		panel := m.prompt.Panel()
-		return view.Layout(*m.appearance, m.size, &panel)
+		return m.prompt.Layout(view, m.size)
 	}
 	view.Footer = append(view.Footer, command.Open)
 	return view.Layout(*m.appearance, m.size, nil)

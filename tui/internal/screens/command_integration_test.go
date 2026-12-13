@@ -32,7 +32,7 @@ func openCommands(m *model, text ...string) {
 	}
 }
 
-func TestCommandKeysAndCompletion(t *testing.T) {
+func TestCommandKeysAndDropdowns(t *testing.T) {
 	m := newTestModel(t)
 	menu := m.active.(*mainMenu)
 	press(m, tea.KeyDown)
@@ -43,109 +43,79 @@ func TestCommandKeysAndCompletion(t *testing.T) {
 	}
 	openCommands(m)
 	if m.prompt == nil || !strings.Contains(m.View().Content, theme.FlowerPrompt+"/help") ||
-		!strings.Contains(m.View().Content, "/theme") {
+		!strings.Contains(m.View().Content, "/theme") || !strings.Contains(ansi.Strip(m.View().Content), "1/2 │") {
 		t.Fatal("expected both command suggestions with the first highlighted")
 	}
 	press(m, tea.KeyTab)
-	if got := m.prompt.Value(); got != "help " {
-		t.Fatalf("Tab completed %q, want the first command", got)
+	if content := m.View().Content; !strings.Contains(content, "Choose a help topic") ||
+		!strings.Contains(content, "All commands") || !strings.Contains(content, "/theme") {
+		t.Fatal("Tab should open the Help dropdown")
 	}
-	if content := m.View().Content; !strings.Contains(content, theme.FlowerPrompt+"help") ||
-		!strings.Contains(content, theme.PromptIndent+"theme") {
-		t.Fatal("expected both help topics after the space")
-	}
-	typeText(m, "th")
-	press(m, tea.KeyTab)
-	if got := m.prompt.Value(); got != "help theme" {
-		t.Fatalf("Tab completed %q, want the first matching help topic", got)
-	}
+	typeText(m, "HEMEz")
 	press(m, tea.KeyEnter)
-	if !strings.Contains(m.View().Content, "/theme <stelis|high-contrast>") {
-		t.Fatal("expected help for the completed topic")
+	if content := m.View().Content; !strings.Contains(content, "No matching choices.") ||
+		strings.Contains(content, "All commands") || strings.Contains(content, "/theme") ||
+		!strings.Contains(ansi.Strip(content), "0/0 │") {
+		t.Fatal("expected an empty dropdown and no action when the filter has no matches")
 	}
-	press(m, tea.KeyDown)
+	press(m, tea.KeyBackspace)
+	press(m, tea.KeyTab)
+	if content := m.View().Content; !strings.Contains(ansi.Strip(content), "Filter: HEME") ||
+		!strings.Contains(content, theme.FlowerPrompt+"/theme") || strings.Contains(content, "All commands") ||
+		!strings.Contains(ansi.Strip(content), "1/1 │") {
+		t.Fatal("editing the filter should restore the matching choice")
+	}
+	resizeScreen(m, 80, 3)
+	if content := m.View().Content; !strings.Contains(ansi.Strip(content), "Filter: HEME") ||
+		!strings.Contains(content, theme.FlowerPrompt+"/theme") {
+		t.Fatal("the filter and highlighted choice should remain visible after resizing")
+	}
+	resizeScreen(m, 80, 24)
+	press(m, tea.KeyEnter)
+	if !strings.Contains(m.View().Content, "Choose and save the TUI theme.") {
+		t.Fatal("expected help for the selected topic")
+	}
 	press(m, tea.KeyEsc)
 	if m.prompt != nil || m.active != menu || menu.items.SelectedItem() != health {
 		t.Fatal("closing the prompt should preserve the screen and its selection")
-	}
-
-	openCommands(m, "theme ")
-	press(m, tea.KeyTab)
-	if got := m.prompt.Value(); got != "theme high-contrast" {
-		t.Fatalf("Tab completed %q, want the first theme value", got)
-	}
-
-	press(m, tea.KeyEsc)
-	openCommands(m, "th high-contrast")
-	press(m, tea.KeyHome)
-	press(m, tea.KeyRight)
-	press(m, tea.KeyRight)
-	press(m, tea.KeyTab)
-	if got := m.prompt.Value(); got != "theme high-contrast" {
-		t.Fatalf("editing the command name gave %q, want the argument preserved", got)
 	}
 }
 
 func TestCommandsUseOriginScreen(t *testing.T) {
 	m := newTestModel(t)
-	menu := m.active
-	press(m, tea.KeyEnter)
-	origin := m.active
-	var argument string
+	ran := false
 	m.commands = append(m.commands, command.Command{
-		Name:        "echo",
-		Usage:       "/echo <word>",
-		Description: "Record one word on this screen.",
+		Name:        "example",
+		Description: "Run an action on this screen.",
 		Screens:     []command.Screen{command.Login},
-		Run: func(args []string, _ command.Catalog) command.Output {
-			if len(args) != 1 {
-				return command.Error("Usage: /echo <word>")
-			}
-			argument = args[0]
+		Open: func(command.Catalog) command.Output {
+			ran = true
 			return command.Output{}
 		},
 	})
 
-	openCommands(m)
-	if !strings.Contains(m.View().Content, "/echo") {
+	press(m, tea.KeyEnter)
+	origin := m.active
+	openCommands(m, "Ex")
+	if !strings.Contains(m.View().Content, theme.FlowerPrompt+"/example") {
 		t.Fatal("the current screen's command should appear in suggestions")
 	}
-	press(m, tea.KeyTab)
-	if got := m.prompt.Value(); got != "echo" {
-		t.Fatalf("first suggestion was %q, want the screen command", got)
-	}
-	press(m, tea.KeyEsc)
-	openCommands(m, "help")
 	press(m, tea.KeyEnter)
-	if !strings.Contains(m.View().Content, "/echo <word>") {
-		t.Fatal("screen command missing from help")
-	}
-	press(m, tea.KeyEsc)
-	openCommands(m, "EcHo one")
-	press(m, tea.KeyEnter)
-	if argument != "one" || m.prompt != nil || m.active != origin {
-		t.Fatal("the current screen should handle its command with the supplied argument")
+	if !ran || m.prompt != nil || m.active != origin {
+		t.Fatal("the current screen should handle its command")
 	}
 
 	press(m, tea.KeyEsc)
-	if m.active != menu {
-		t.Fatal("Esc should return to the menu")
-	}
-	openCommands(m)
-	if m.prompt == nil || strings.Contains(m.View().Content, "/echo") {
-		t.Fatal("Ctrl+X should open commands without including another screen's command")
-	}
-	press(m, tea.KeyEsc)
-	openCommands(m, "help echo")
+	openCommands(m, "help")
 	press(m, tea.KeyEnter)
-	if m.prompt == nil || !strings.Contains(m.View().Content, "Unknown help topic") {
+	if strings.Contains(m.View().Content, "/example") {
 		t.Fatal("help should exclude commands scoped to another screen")
 	}
 	press(m, tea.KeyEsc)
-	openCommands(m, "echo two")
+	openCommands(m, "example")
 	press(m, tea.KeyEnter)
-	if m.prompt == nil || !strings.Contains(m.View().Content, "Unknown command") || argument != "one" {
-		t.Fatal("screen-local command ran outside its origin")
+	if m.prompt == nil || !strings.Contains(m.View().Content, "No matching commands") {
+		t.Fatal("command search should exclude commands scoped to another screen")
 	}
 }
 
@@ -200,7 +170,7 @@ func TestCommandsLeaveFormsAndScreenUpdatesIntact(t *testing.T) {
 func TestCommandPanelLayout(t *testing.T) {
 	m := newTestModel(t)
 	for _, name := range []string{"aa", "bb", "cc", "dd"} {
-		m.commands = append(m.commands, command.Command{Name: name})
+		m.commands = append(m.commands, command.Command{Name: name, Open: func(command.Catalog) command.Output { return command.Output{} }})
 	}
 	openCommands(m)
 	for _, width := range []int{80, 46, 10} {
@@ -245,34 +215,18 @@ func TestCommandPanelLayout(t *testing.T) {
 		t.Fatal("resizing should keep the selected suggestion visible")
 	}
 	press(m, tea.KeyTab)
-	if got := m.prompt.Value(); got != "cc" {
-		t.Fatalf("Tab completed %q, want the selected suggestion", got)
+	if m.prompt != nil {
+		t.Fatal("Tab should run the selected command")
 	}
 }
 
-func TestCommandFooterShowsSuggestionPosition(t *testing.T) {
-	m := newTestModel(t)
-	assertFooter := func(first string) {
-		t.Helper()
-		view := ansi.Strip(m.View().Content)
-		footer := view[strings.LastIndexByte(view, '\n')+1:]
-		if !strings.HasPrefix(footer, first+" │ ") {
-			t.Fatalf("footer starts with %q, want %q", footer, first)
-		}
-	}
-
-	openCommands(m)
-	assertFooter("1/2")
-	press(m, tea.KeyDown)
-	assertFooter("2/2")
-	typeText(m, "h")
-	assertFooter("1/1")
-	typeText(m, "z")
-	assertFooter("Move: ↑ or ↓")
-	press(m, tea.KeyBackspace)
-	typeText(m, "elp")
+func chooseTheme(m *model, mode config.Theme) {
+	openCommands(m, "theme")
 	press(m, tea.KeyEnter)
-	assertFooter("Move: ↑ or ↓")
+	if mode == config.StelisTheme {
+		press(m, tea.KeyDown)
+	}
+	press(m, tea.KeyEnter)
 }
 
 func TestCommandTheme(t *testing.T) {
@@ -300,11 +254,12 @@ func TestCommandTheme(t *testing.T) {
 	plum := lipgloss.Color("#140E18")
 	checkColors(plum)
 	defaultView := m.View().Content
-	openCommands(m, "theme HI")
+	openCommands(m, "TH")
+	press(m, tea.KeyEnter)
 	checkColors(plum)
-	press(m, tea.KeyTab)
-	if got := m.prompt.Value(); got != "theme high-contrast" {
-		t.Fatalf("case-insensitive completion gave %q", got)
+	if content := m.View().Content; !strings.Contains(content, "Choose a theme") ||
+		!strings.Contains(content, theme.FlowerPrompt+"high-contrast") || !strings.Contains(content, "stelis") {
+		t.Fatal("expected the theme dropdown after selecting /theme")
 	}
 	press(m, tea.KeyEnter)
 	checkColors(color.Black)
@@ -327,7 +282,9 @@ func TestCommandTheme(t *testing.T) {
 	if _, ok := m.active.(*settingsScreen); !ok || !m.appearance.HighContrast {
 		t.Fatal("theme did not persist across navigation")
 	}
-	openCommands(m, "theme stelis")
+	openCommands(m, "theme")
+	press(m, tea.KeyEnter)
+	press(m, tea.KeyDown)
 	resizeScreen(m, 46, 12)
 	checkColors(color.Black)
 	press(m, tea.KeyEnter)
@@ -343,8 +300,7 @@ func TestCommandThemeRefreshesConfirmationAtSameSize(t *testing.T) {
 	m.active = chats
 	resizeScreen(m, 46, 3)
 	press(m, tea.KeyEsc)
-	openCommands(m, "theme high-contrast")
-	press(m, tea.KeyEnter)
+	chooseTheme(m, config.HighContrastTheme)
 
 	for _, line := range uv.NewStyledString(m.View().Content).Lines(ansi.GraphemeWidth) {
 		if !strings.Contains(line.String(), "No") {
@@ -371,8 +327,7 @@ func TestCommandThemePersists(t *testing.T) {
 
 	m := New(t.Context(), settings, file.Save)
 	for _, want := range []config.Theme{config.HighContrastTheme, config.StelisTheme} {
-		openCommands(m, "theme "+string(want))
-		press(m, tea.KeyEnter)
+		chooseTheme(m, want)
 		stored, err := file.LoadOrCreate()
 		if err != nil {
 			t.Fatal(err)
@@ -388,12 +343,13 @@ func TestCommandThemePersists(t *testing.T) {
 }
 
 func TestCommandThemeReportsSaveFailure(t *testing.T) {
-	m := New(t.Context(), config.Config{Theme: config.StelisTheme}, func(config.Config) error {
+	m := New(t.Context(), config.Config{Theme: config.HighContrastTheme}, func(config.Config) error {
 		return errors.New("read-only directory")
 	})
-	openCommands(m, "theme high-contrast")
-	press(m, tea.KeyEnter)
-	if m.appearance.HighContrast || m.prompt == nil || !strings.Contains(m.View().Content, "Unable to save the theme") {
-		t.Fatal("expected a visible save error and the original appearance")
+	chooseTheme(m, config.StelisTheme)
+	content := m.View().Content
+	if !m.appearance.HighContrast || m.prompt == nil ||
+		!strings.Contains(content, "Unable to save the theme") || !strings.Contains(content, theme.FlowerPrompt+"stelis") {
+		t.Fatal("expected a visible save error, the original appearance, and the same highlighted choice")
 	}
 }

@@ -12,6 +12,7 @@ import (
 
 	"github.com/SaricLuka/stelis/internal/contracts"
 	"github.com/SaricLuka/stelis/tui/internal/backend"
+	"github.com/SaricLuka/stelis/tui/internal/command"
 	"github.com/SaricLuka/stelis/tui/internal/config"
 )
 
@@ -29,6 +30,8 @@ func TestChatWorkflowPersistsDefaultsAndOverrides(t *testing.T) {
 			_, _ = w.Write([]byte(`[{"id":1,"name":"Provider A"},{"id":2,"name":"Provider B"}]`))
 		case "GET /chats/connections/11/models":
 			_, _ = w.Write([]byte(`[{"id":"default-model","name":"Default model"}]`))
+		case "GET /chats/connections/22/models":
+			w.WriteHeader(http.StatusBadGateway)
 		case "POST /chats":
 			var settings contracts.ChatSettings
 			if err := json.NewDecoder(r.Body).Decode(&settings); err != nil ||
@@ -76,35 +79,30 @@ func TestChatWorkflowPersistsDefaultsAndOverrides(t *testing.T) {
 		openCommands(m, text)
 		return m.route(tea.KeyPressMsg{Code: tea.KeyEnter})
 	}
-	pick := func(text string, index int) {
+	pick := func(text, filter string) {
 		t.Helper()
-		open := run(text)
-		if open == nil {
-			t.Fatalf("%s did not open a picker", text)
-		}
-		load := m.route(open())
+		load := run(text)
 		if load == nil {
 			t.Fatalf("%s did not load choices", text)
 		}
 		m.Update(load())
-		for range index {
-			press(m, tea.KeyDown)
+		if filter != "" {
+			m.Update(tea.PasteMsg{Content: filter})
 		}
 		press(m, tea.KeyEnter)
 	}
-	openProvider := run("default-provider")
-	if openProvider == nil {
+	loadProviders := run("default-provider")
+	if loadProviders == nil {
 		t.Fatal("default-provider should be available while chats are loading")
 	}
-	loadProviders := m.route(openProvider())
-	picker := m.active
+	prompt := m.prompt
 	m.Update(loadChats())
-	if m.active != picker || chats.state != chatsReady {
+	if m.prompt != prompt || m.active != chats || chats.state != chatsReady {
 		t.Fatal("loading the chat list should preserve the picker and finish loading")
 	}
 	m.Update(loadProviders())
 	press(m, tea.KeyEnter)
-	pick("default-model", 0)
+	pick("default-model", "")
 	if _, footer, _ := strings.Cut(m.View().Content, "Commands: Ctrl+X"); !strings.Contains(footer, "Default: Personal · model default-model") {
 		t.Fatal("expected the default connection name and model after the footer shortcuts")
 	}
@@ -119,11 +117,28 @@ func TestChatWorkflowPersistsDefaultsAndOverrides(t *testing.T) {
 		t.Fatal("expected saved history in the transcript")
 	}
 
-	pick("provider", 1)
+	pick("provider", "PROVIDER B")
 	if got := chat.target(); got.ConnectionID != 22 || got.Model != "" {
 		t.Fatalf("switching provider should clear the old model: %+v", got)
 	}
-	run("model other/model")
+	loadModels := run("model")
+	m.Update(loadModels())
+	if !strings.Contains(m.View().Content, "Enter model ID…") {
+		t.Fatal("manual model entry should be available when listing models fails")
+	}
+	press(m, tea.KeyEnter)
+	if !strings.Contains(m.View().Content, "Enter model ID") {
+		t.Fatal("manual model entry should open a form")
+	}
+	press(m, tea.KeyEnter)
+	if !strings.Contains(m.View().Content, "Model must contain") {
+		t.Fatal("the model form should validate the ID")
+	}
+	m.Update(tea.PasteMsg{Content: "other/model"})
+	dispatchCommand(m, press(m, tea.KeyEnter))
+	if m.prompt != nil || chat.draft != "" {
+		t.Fatal("model form submission should close the prompt and leave the chat draft alone")
+	}
 	if _, footer, _ := strings.Cut(m.View().Content, "Commands: Ctrl+X"); !strings.Contains(footer, "Work · model other/model") {
 		t.Fatal("expected the current connection name and model after the footer shortcuts")
 	}
@@ -158,5 +173,21 @@ func TestChatWorkflowPersistsDefaultsAndOverrides(t *testing.T) {
 	reopened := m.active.(*chatScreen)
 	if reopened == chat || reopened.target() != preferences.Chats[7] {
 		t.Fatal("reopening should apply saved selections to a fresh screen")
+	}
+}
+
+// dispatchCommand delivers the form's navigation messages without running a terminal.
+func dispatchCommand(m *model, cmd tea.Cmd) {
+	if cmd == nil {
+		return
+	}
+	switch msg := cmd().(type) {
+	case tea.BatchMsg:
+		for _, child := range msg {
+			dispatchCommand(m, child)
+		}
+	case command.Message:
+		_, next := m.Update(msg)
+		dispatchCommand(m, next)
 	}
 }

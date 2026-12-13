@@ -152,9 +152,9 @@ func (s *chatScreen) Update(msg tea.Msg) (screen, tea.Cmd) {
 		cmd := s.newComposer()
 		s.updateTranscript()
 		return s, cmd
-	case *chatPicker:
-		if msg.origin == s && !s.busy() {
-			return msg, nil
+	case chatChoicesUnauthorized:
+		if msg.origin == s {
+			return s.chats.expiredSession(), nil
 		}
 		return s, nil
 	case tea.KeyPressMsg:

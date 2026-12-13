@@ -29,20 +29,22 @@ and Esc to return to the chat list.
 Inside a chat, use Ctrl+X and run `/provider` or `/model` to change that chat's
 selection. Changing the provider connection clears the model so you can select
 one for the new connection. The selected provider receives the saved
-conversation history with the next message. Use `/model <model-id>` or
-`/default-model <model-id>` to enter an ID directly.
+conversation history with the next message. To enter a model ID manually,
+select **Enter model ID…** from the `/model` or `/default-model` dropdown
+and submit the form.
 
 Back from the chat list opens a logout prompt. Use ←/→ to choose and Enter to
 confirm. Signing in saves the session so the TUI can reopen your chats while
 it is valid. Logging out removes the saved session.
 
-Press Ctrl+X to open commands from any screen. Up to three suggestions appear
-below the input. The footer shows the highlighted match and total, such as
-`2/6`. Use ↑/↓ to scroll through matches, Tab to complete the highlighted
-match, Enter to run the command, and Esc to close the prompt. Run `/help` for
-the current screen's commands or `/help theme` for theme usage. Use
-`/theme high-contrast` for black and white or `/theme stelis` for purple
-accents on a near-black plum background.
+Press Ctrl+X to open commands from any screen. Type a command name to narrow
+the list, or use ↑/↓ to browse. Press Enter or Tab to open the highlighted command.
+In a dropdown, type any part of a choice to filter the list. Use ↑/↓ to
+highlight a match and Enter to confirm. Press Esc to close the prompt.
+
+Open `/help` and choose a topic or **All commands** for the current screen.
+Open `/theme` and choose **high-contrast** for black and white or **stelis**
+for purple accents on a near-black plum background.
 
 The TUI creates a JSON config file on first launch:
 
@@ -60,13 +62,13 @@ history and manages API credentials.
 ### Adding a TUI command
 
 Add a file under `tui/internal/command/builtin/` and register its constructor
-in that package's `catalog.go`. The command defines its name, usage, screen
-scope, and execution logic. Use `Screens: []command.Screen{command.Login}`
-for a Login-only command or leave the list empty for a global command.
-Add a `Choices` function for argument completion. Pass callbacks into the
-constructor for actions owned by another part of the TUI, as `/theme` does
-for saving settings. Commands that belong to a screen instance can be supplied
-by that screen's `commands()` method.
+in that package's `catalog.go`. Define its name, description, and `Open` action.
+Use `Screens: []command.Screen{command.Login}` for a Login-only command or
+leave the list empty for a global command. Return `Choices` for a dropdown,
+`Form` for typed input, or `Load` to fetch choices in a Bubble Tea command.
+Pass callbacks into the constructor for actions owned by another part of the
+TUI, as `/theme` does for saving settings. Commands that belong to a screen
+instance can be supplied by that screen's `commands()` method.
 
 ## Project structure
 
@@ -151,12 +153,13 @@ tui/
   tui.go              Public TUI startup API
   internal/
     backend/          HTTP client for health, registration, sessions, connections, and chats
-    command/          Slash command catalog, screen scopes, prompt, and completion
+    command/          Slash command catalog, prompts, dropdowns, and forms
       builtin/        Built-in command definitions, one file per command
     components/       Shared layout, lists, forms, panels, and shortcuts
     config/           Per-user JSON settings for the TUI
     screens/          Root navigation and individual screen models
       main.go         Main menu model and choices
+      chat_commands.go  Provider and model command choices
     theme/            Default and high-contrast terminal styles
 scripts/              Build, development, and PostgreSQL setup scripts
 docs/                 Project documentation

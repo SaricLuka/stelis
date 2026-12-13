@@ -1,6 +1,7 @@
 package components
 
 import (
+	"fmt"
 	"io"
 
 	"charm.land/bubbles/v2/key"
@@ -63,6 +64,12 @@ func (menu *MenuList) Resize(width, height int) tea.Cmd {
 		menu.SetSize(width, height)
 	}
 	return nil
+}
+
+func (menu *MenuList) withPosition(footer []FooterItem) []FooterItem {
+	total := len(menu.VisibleItems())
+	position := min(menu.Index()+1, total)
+	return append([]FooterItem{footerText(fmt.Sprintf("%d/%d", position, total))}, footer...)
 }
 
 type menuDelegate struct{ appearance *theme.Appearance }

@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/SaricLuka/stelis/internal/contracts"
 	"github.com/SaricLuka/stelis/internal/models"
@@ -55,13 +56,17 @@ func TestMainMenuUsesTerminalHeight(t *testing.T) {
 		if !strings.Contains(rows[len(rows)-1], "Commands: Ctrl+X") {
 			t.Fatalf("shortcuts should end on the bottom row: %q", rows[len(rows)-1])
 		}
+		if !strings.Contains(ansi.Strip(view.Content), "1/4 │") {
+			t.Fatal("expected the main menu's list position")
+		}
 	}
 
 	resizeScreen(m, 80, 3)
 	press(m, tea.KeyDown)
 	press(m, tea.KeyDown)
-	if !strings.Contains(m.View().Content, theme.FlowerPrompt+"Settings") {
-		t.Fatal("the selected item should stay visible when the menu spans more than one page")
+	content := m.View().Content
+	if !strings.Contains(content, theme.FlowerPrompt+"Settings") || !strings.Contains(ansi.Strip(content), "3/4 │") {
+		t.Fatal("the selected item and position should stay visible when the menu spans more than one page")
 	}
 	press(m, tea.KeyEnter)
 	if _, ok := m.active.(*settingsScreen); !ok {
@@ -99,6 +104,9 @@ func TestChatsUsesRemainingRows(t *testing.T) {
 	rows := checkScreenDimensions(t, view, 80, 8)
 	if !strings.Contains(rows[7], "Commands: Ctrl+X") {
 		t.Fatalf("Chats shortcuts should reach the bottom row: %q", rows)
+	}
+	if !strings.Contains(ansi.Strip(view.Content), "12/13 │") {
+		t.Fatal("expected the Chats list position after resizing")
 	}
 }
 

@@ -101,9 +101,9 @@ func (s *chatsScreen) Update(msg tea.Msg) (screen, tea.Cmd) {
 		return s.onChatsLoaded(msg)
 	case chatCreated:
 		return s.onChatCreated(msg)
-	case *chatPicker:
-		if msg.origin == s && s.confirm == nil && !s.creating() {
-			return msg, nil
+	case chatChoicesUnauthorized:
+		if msg.origin == s {
+			return s.expiredSession(), nil
 		}
 		return s, nil
 	}

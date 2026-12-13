@@ -55,6 +55,9 @@ func (v ScreenView) Layout(appearance theme.Appearance, size tea.WindowSizeMsg, 
 		// Leave room for one row of shortcuts even if the body needs the full terminal.
 		footerRows := height - min(minBody, height-1)
 		footer := v.Footer
+		if menu, ok := v.Widget.(*MenuList); ok {
+			footer = menu.withPosition(footer)
+		}
 		if v.FooterStatus != "" {
 			footer = append(footer, footerText(v.FooterStatus))
 		}
