@@ -608,6 +608,8 @@ for other tasks, which cannot be used for chat. Model availability still depends
 on provider permissions. No model ID is hardcoded.
 
 Replies are synchronous: the response arrives after generation finishes. The
+server fetches the selected connection's current model list on each send. A
+model ID missing from that list returns HTTP 422 before generation starts. The
 server supplies saved conversation history, assigns the new message's `user`
 role, and atomically stores the user/assistant pair after success. Provider failure
 returns a generic HTTP 502 and stores neither message; upstream error bodies,

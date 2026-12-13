@@ -1,14 +1,11 @@
 package httpserver
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
-
-	"github.com/danielgtaylor/huma/v2"
 )
 
 // recoverPanics handles unexpected panics in the request goroutine. Normal Go
@@ -35,13 +32,7 @@ func recoverPanics(next http.Handler) http.Handler {
 			if response.status != 0 {
 				panic(http.ErrAbortHandler)
 			}
-			response.Header().Set("Content-Type", "application/problem+json")
-			response.WriteHeader(http.StatusInternalServerError)
-			_ = json.NewEncoder(response).Encode(&huma.ErrorModel{
-				Title:  http.StatusText(http.StatusInternalServerError),
-				Status: http.StatusInternalServerError,
-				Detail: "Unable to process request.",
-			})
+			writeProblem(response, http.StatusInternalServerError, "Unable to process request.")
 		}()
 		next.ServeHTTP(response, r)
 	})

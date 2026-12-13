@@ -57,6 +57,13 @@ func responseError(err error) error {
 		return huma.Error409Conflict("Saved API key changed or is unreadable. Save it again if needed and log in.")
 	case errors.Is(err, ErrConflict):
 		return huma.Error409Conflict("Chat changed during generation. Reload its messages before trying again.")
+	case errors.Is(err, ErrModelUnavailable):
+		return &huma.ErrorModel{
+			Type:   contracts.ModelUnavailableProblem,
+			Title:  "Model unavailable",
+			Status: http.StatusUnprocessableEntity,
+			Detail: "The selected model is no longer available for this connection. Choose a model from the current list.",
+		}
 	case errors.Is(err, provider.ErrUpstream):
 		return huma.Error502BadGateway("AI provider request failed. Check the connection, selected model and provider availability.")
 	default:

@@ -4,6 +4,7 @@ package chat
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/SaricLuka/stelis/internal/contracts"
@@ -13,8 +14,9 @@ import (
 )
 
 var (
-	ErrNotFound = errors.New("chat or connection not found")
-	ErrConflict = errors.New("chat changed during generation")
+	ErrNotFound         = errors.New("chat or connection not found")
+	ErrConflict         = errors.New("chat changed during generation")
+	ErrModelUnavailable = errors.New("model unavailable for the selected connection")
 )
 
 type chatRepository interface {
@@ -81,6 +83,15 @@ func (s *Service) Send(ctx context.Context, principal models.Principal, id int64
 	connection, err := s.connections.Resolve(ctx, principal, target.ConnectionID)
 	if err != nil {
 		return nil, err
+	}
+	available, err := s.ai.Models(ctx, connection)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.ContainsFunc(available, func(model contracts.AIModel) bool {
+		return model.ID == target.Model
+	}) {
+		return nil, ErrModelUnavailable
 	}
 	// Send the complete saved history to the provider.
 	history, err := s.repository.History(ctx, principal.UserID, id)

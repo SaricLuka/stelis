@@ -18,7 +18,7 @@ func trimParams(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		query, err := url.ParseQuery(r.URL.RawQuery)
 		if err != nil {
-			http.Error(w, "Invalid query parameters.", http.StatusBadRequest)
+			writeProblem(w, http.StatusBadRequest, "Invalid query parameters.")
 			return
 		}
 		for _, values := range query {
@@ -32,7 +32,7 @@ func trimParams(next http.Handler) http.Handler {
 		if header := r.Header.Get("Content-Type"); header != "" {
 			contentType, _, err = mime.ParseMediaType(header)
 			if err != nil {
-				http.Error(w, "Invalid Content-Type header.", http.StatusBadRequest)
+				writeProblem(w, http.StatusBadRequest, "Invalid Content-Type header.")
 				return
 			}
 		}
@@ -42,9 +42,9 @@ func trimParams(next http.Handler) http.Handler {
 			readErr = errors.Join(readErr, r.Body.Close())
 			if readErr != nil {
 				if _, ok := errors.AsType[*http.MaxBytesError](readErr); ok {
-					http.Error(w, "Request body too large.", http.StatusRequestEntityTooLarge)
+					writeProblem(w, http.StatusRequestEntityTooLarge, "Request body too large.")
 				} else {
-					http.Error(w, "Unable to read request body.", http.StatusBadRequest)
+					writeProblem(w, http.StatusBadRequest, "Unable to read request body.")
 				}
 				return
 			}
@@ -54,12 +54,12 @@ func trimParams(next http.Handler) http.Handler {
 				decoder := json.NewDecoder(bytes.NewReader(body))
 				decoder.UseNumber()
 				if err := decoder.Decode(&value); err != nil {
-					http.Error(w, "Unable to decode request body.", http.StatusBadRequest)
+					writeProblem(w, http.StatusBadRequest, "Unable to decode request body.")
 					return
 				}
 				body, err = json.Marshal(trimJSONStrings(value))
 				if err != nil {
-					http.Error(w, "Unable to encode request body.", http.StatusInternalServerError)
+					writeProblem(w, http.StatusInternalServerError, "Unable to encode request body.")
 					return
 				}
 			}

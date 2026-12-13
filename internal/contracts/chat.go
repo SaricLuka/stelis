@@ -2,6 +2,9 @@ package contracts
 
 import "github.com/SaricLuka/stelis/internal/models"
 
+// ModelUnavailableProblem identifies a requested model missing from the provider's catalog.
+const ModelUnavailableProblem = "urn:stelis:problem:model-unavailable"
+
 type ChatTarget struct {
 	ConnectionID int64  `json:"connectionId" validate:"gt=0" doc:"Positive ID of your API connection."`
 	Model        string `json:"model" validate:"chatmodel" doc:"Provider model identifier, 1–200 ASCII letters, digits, dots, underscores, colons, slashes or hyphens; starts with a letter or digit."`

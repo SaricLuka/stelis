@@ -70,31 +70,33 @@ func (r *fakeResolver) Resolve(_ context.Context, p models.Principal, id int64) 
 }
 
 type fakeAI struct {
-	err     error
-	calls   int
-	history []models.Message
-	model   string
+	replyErr, modelsErr     error
+	replyCalls, modelsCalls int
+	available               contracts.AIModels
+	history                 []models.Message
+	model                   string
 }
 
 func (a *fakeAI) Reply(_ context.Context, _ apiconnection.RuntimeConnection, model string, history []models.Message) (string, error) {
-	a.calls++
+	a.replyCalls++
 	a.history = history
 	a.model = model
-	return "Answer", a.err
+	return "Answer", a.replyErr
 }
 
 func (a *fakeAI) Models(context.Context, apiconnection.RuntimeConnection) (contracts.AIModels, error) {
-	a.calls++
-	return contracts.AIModels{{ID: "example", Name: "Example"}}, a.err
+	a.modelsCalls++
+	return a.available, a.modelsErr
 }
 
 func TestChatHTTP(t *testing.T) {
 	for _, test := range []struct {
-		name, method, path, body            string
-		repoErr, resolveErr, aiErr, saveErr error
-		status, aiCalls, saves              int
-		connection                          int64
-		model                               string
+		name, method, path, body                          string
+		repoErr, resolveErr, replyErr, modelsErr, saveErr error
+		status, replyCalls, modelsCalls, saves            int
+		connection                                        int64
+		model, errorDetail                                string
+		available                                         contracts.AIModels
 	}{
 		{name: "list", method: "GET", path: "/chats", status: 200},
 		{name: "create", method: "POST", path: "/chats", body: `{"connectionId":12,"model":"example"}`, status: 201},
@@ -103,19 +105,22 @@ func TestChatHTTP(t *testing.T) {
 		{name: "delete", method: "DELETE", path: "/chats/1", status: 204},
 		{name: "unowned delete", method: "DELETE", path: "/chats/1", repoErr: ErrNotFound, status: 404},
 		{name: "unowned messages", method: "GET", path: "/chats/1/messages", repoErr: ErrNotFound, status: 404},
-		{name: "send", method: "POST", path: "/chats/1/messages", body: `{"content":"Hello"}`, status: 201, aiCalls: 1, saves: 1, model: "example"},
-		{name: "switch provider and model", method: "POST", path: "/chats/1/messages", body: `{"content":"Hello","target":{"connectionId":27,"model":"other/model"}}`, status: 201, aiCalls: 1, saves: 1, connection: 27, model: "other/model"},
+		{name: "send", method: "POST", path: "/chats/1/messages", body: `{"content":"Hello"}`, status: 201, modelsCalls: 1, replyCalls: 1, saves: 1, model: "example"},
+		{name: "switch provider and model", method: "POST", path: "/chats/1/messages", body: `{"content":"Hello","target":{"connectionId":27,"model":"other/model"}}`, status: 201, modelsCalls: 1, replyCalls: 1, saves: 1, connection: 27, model: "other/model"},
+		{name: "saved model removed", method: "POST", path: "/chats/1/messages", body: `{"content":"Hello"}`, available: contracts.AIModels{}, status: 422, modelsCalls: 1, errorDetail: "The selected model is no longer available"},
+		{name: "override model removed", method: "POST", path: "/chats/1/messages", body: `{"content":"Hello","target":{"connectionId":27,"model":"removed"}}`, status: 422, modelsCalls: 1, connection: 27, errorDetail: "The selected model is no longer available"},
 		{name: "unowned target", method: "POST", path: "/chats/1/messages", body: `{"content":"Hello","target":{"connectionId":27,"model":"other/model"}}`, resolveErr: apiconnection.ErrNotFound, status: 404, connection: 27},
 		{name: "incomplete target", method: "POST", path: "/chats/1/messages", body: `{"content":"Hello","target":{"connectionId":27}}`, status: 422},
 		{name: "unowned send", method: "POST", path: "/chats/1/messages", body: `{"content":"Hello"}`, repoErr: ErrNotFound, status: 404},
 		{name: "locked", method: "POST", path: "/chats/1/messages", body: `{"content":"Hello"}`, resolveErr: apiconnection.ErrLoginRequired, status: 401},
-		{name: "upstream failure", method: "POST", path: "/chats/1/messages", body: `{"content":"Hello"}`, aiErr: provider.ErrUpstream, status: 502, aiCalls: 1},
-		{name: "concurrent send", method: "POST", path: "/chats/1/messages", body: `{"content":"Hello"}`, saveErr: ErrConflict, status: 409, aiCalls: 1, saves: 1},
+		{name: "model list failure", method: "POST", path: "/chats/1/messages", body: `{"content":"Hello"}`, modelsErr: provider.ErrUpstream, status: 502, modelsCalls: 1},
+		{name: "upstream failure", method: "POST", path: "/chats/1/messages", body: `{"content":"Hello"}`, replyErr: provider.ErrUpstream, status: 502, modelsCalls: 1, replyCalls: 1},
+		{name: "concurrent send", method: "POST", path: "/chats/1/messages", body: `{"content":"Hello"}`, saveErr: ErrConflict, status: 409, modelsCalls: 1, replyCalls: 1, saves: 1},
 		{name: "blank message", method: "POST", path: "/chats/1/messages", body: `{"content":" "}`, status: 422},
 		{name: "role injection", method: "POST", path: "/chats/1/messages", body: `{"content":"Hello","role":"system"}`, status: 422},
 		{name: "invalid id", method: "GET", path: "/chats/0/messages", status: 422},
 		{name: "invalid pagination", method: "GET", path: "/chats?limit=1000", status: 422},
-		{name: "models", method: "GET", path: "/chats/connections/12/models", status: 200, aiCalls: 1},
+		{name: "models", method: "GET", path: "/chats/connections/12/models", status: 200, modelsCalls: 1},
 		{name: "unowned models", method: "GET", path: "/chats/connections/12/models", resolveErr: apiconnection.ErrNotFound, status: 404},
 		{name: "changed credential", method: "POST", path: "/chats/1/messages", body: `{"content":"Hello"}`, resolveErr: apiconnection.ErrCredential, status: 409},
 		{name: "locked models", method: "GET", path: "/chats/connections/12/models", resolveErr: apiconnection.ErrLoginRequired, status: 401},
@@ -123,7 +128,11 @@ func TestChatHTTP(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			repo := &fakeRepository{err: test.repoErr, saveErr: test.saveErr}
 			resolver := &fakeResolver{err: test.resolveErr}
-			ai := &fakeAI{err: test.aiErr}
+			available := test.available
+			if available == nil {
+				available = contracts.AIModels{{ID: "example"}, {ID: "other/model"}}
+			}
+			ai := &fakeAI{replyErr: test.replyErr, modelsErr: test.modelsErr, available: available}
 			s := &Service{repository: repo, connections: resolver, ai: ai}
 			mux := http.NewServeMux()
 			config := huma.DefaultConfig("Test", "test")
@@ -138,8 +147,12 @@ func TestChatHTTP(t *testing.T) {
 			if output.Code != test.status {
 				t.Fatalf("got %d: %s", output.Code, output.Body.String())
 			}
-			if ai.calls != test.aiCalls || repo.saves != test.saves {
-				t.Fatalf("unexpected AI/persistence calls %d/%d", ai.calls, repo.saves)
+			if test.errorDetail != "" && (!strings.Contains(output.Body.String(), test.errorDetail) ||
+				!strings.Contains(output.Body.String(), contracts.ModelUnavailableProblem)) {
+				t.Fatalf("expected a model-unavailable problem with detail %q, got %s", test.errorDetail, output.Body.String())
+			}
+			if ai.modelsCalls != test.modelsCalls || ai.replyCalls != test.replyCalls || repo.saves != test.saves {
+				t.Fatalf("unexpected calls: models=%d, reply=%d, saves=%d", ai.modelsCalls, ai.replyCalls, repo.saves)
 			}
 			if repo.user != 0 && repo.user != 42 {
 				t.Fatal("owner not forwarded")
@@ -163,7 +176,7 @@ func TestChatHTTP(t *testing.T) {
 
 func TestSendIncludesSavedHistory(t *testing.T) {
 	repo := &fakeRepository{history: contracts.Messages{{Role: "user", Content: "Earlier"}, {Role: "assistant", Content: "Previous reply"}}}
-	ai := &fakeAI{}
+	ai := &fakeAI{available: contracts.AIModels{{ID: "example"}}}
 	s := &Service{repository: repo, connections: &fakeResolver{}, ai: ai}
 	if _, err := s.Send(context.Background(), models.Principal{UserID: 42}, 1, contracts.NewMessage{Content: "Follow up"}); err != nil {
 		t.Fatal(err)
@@ -177,6 +190,9 @@ func TestSendIncludesSavedHistory(t *testing.T) {
 	}
 	if len(ai.history) != 1002 {
 		t.Fatal("long history was truncated")
+	}
+	if ai.modelsCalls != 2 {
+		t.Fatal("expected a fresh model list for each send")
 	}
 }
 

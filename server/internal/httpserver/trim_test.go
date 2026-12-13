@@ -56,11 +56,11 @@ func TestTrimParams(t *testing.T) {
 
 func TestTrimParamsRejectsMalformedMetadata(t *testing.T) {
 	for _, test := range []struct {
-		name, query, contentType string
+		name, query, contentType, detail string
 	}{
-		{"query escape", "name=%zz", "application/json"},
-		{"query separator", "name=alice;other=bob", "application/json"},
-		{"content type", "", "application/json; broken"},
+		{"query escape", "name=%zz", "application/json", "Invalid query parameters."},
+		{"query separator", "name=alice;other=bob", "application/json", "Invalid query parameters."},
+		{"content type", "", "application/json; broken", "Invalid Content-Type header."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			handler := trimParams(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
@@ -73,6 +73,11 @@ func TestTrimParamsRejectsMalformedMetadata(t *testing.T) {
 			handler.ServeHTTP(response, request)
 			if response.Code != http.StatusBadRequest {
 				t.Fatalf("expected HTTP 400, got %d", response.Code)
+			}
+			var problem huma.ErrorModel
+			if err := json.Unmarshal(response.Body.Bytes(), &problem); err != nil ||
+				problem.Status != response.Code || problem.Detail != test.detail {
+				t.Fatalf("expected a problem with detail %q, got %s", test.detail, response.Body.String())
 			}
 		})
 	}
