@@ -93,6 +93,8 @@ func (s *chatsScreen) Update(msg tea.Msg) (screen, tea.Cmd) {
 	switch msg := msg.(type) {
 	case chatsResult:
 		return s.onChatsLoaded(msg)
+	case chatsDeleted:
+		return s.onChatsDeleted(msg)
 	case connectionChanged:
 		if msg.origin != s {
 			return s, nil
@@ -222,7 +224,18 @@ func (s *chatsScreen) commands() command.Catalog {
 		return nil
 	}
 	menu := chatMenu{chats: s}
-	return command.Catalog{menu.defaultCommand(), menu.connectionCommand()}
+	return command.Catalog{menu.defaultCommand(), menu.connectionCommand(), s.chatCommand()}
+}
+
+func (s *chatsScreen) chatCommand() command.Command {
+	return command.Command{
+		Name: "chat", Description: "Manage saved chats.",
+		Open: func(command.Catalog) command.Output {
+			return command.Output{Heading: "Manage chats", Choices: []command.Choice{
+				{Label: "Delete chat", Select: s.selectChatsToDelete},
+			}}
+		},
+	}
 }
 
 func (s *chatsScreen) View() components.ScreenView {

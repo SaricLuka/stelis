@@ -33,6 +33,12 @@ chat. Esc discards an unsent draft and its provider and model selections.
 Use the mouse wheel or ↑/↓ to scroll through messages, PgUp/PgDn to move a
 page at a time, and Esc to return to the chat list.
 
+On the chat list, press Ctrl+X, open `/chat`, and choose **Delete chat**.
+Use ↑/↓ to move and Space to toggle individual chats. Press Space on **All**
+to select or clear every chat. Press Enter to review the selection count.
+Choose **Delete** with ←/→ and press Enter to permanently delete the selected
+chats and their messages. The confirmation defaults to **Cancel**.
+
 Use `/connection` from the chat list or an open chat to edit or delete a
 connection. Editing lets you keep, replace, or remove a saved key. Changing
 providers clears the previous key and affected model selections. **Deleting
@@ -173,11 +179,13 @@ tui/
     command/          Slash command catalog, prompts, dropdowns, and forms
       builtin/        Built-in command definitions, one file per command
     components/       Shared layout, lists, forms, panels, and shortcuts
+      multiselect.go  Huh multi-select with an All option
     config/           Per-user JSON settings for the TUI
     screens/          Root navigation and individual screen models
       main.go         Main menu model and choices
       chat_commands.go  Default and per-chat connection and model choices
       connection.go     Connection forms and provider selection
+      delete_chat.go    Chat selection and deletion
     theme/            Default and high-contrast terminal styles
 scripts/              Build, development, and PostgreSQL setup scripts
 docs/                 Project documentation

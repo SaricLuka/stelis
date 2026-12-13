@@ -48,6 +48,13 @@ func (p *Prompt) startForm() tea.Cmd {
 
 func formShortcuts(fields []huh.Field, keys *huh.KeyMap) []components.FooterItem {
 	switch fields[0].(type) {
+	case *huh.MultiSelect[int64]:
+		multi := keys.MultiSelect
+		return []components.FooterItem{
+			components.NewListMovement(multi.Up, multi.Down),
+			components.NewShortcut("Toggle", "Space", multi.Toggle.Keys()...),
+			components.NewShortcut("Review", multi.Submit.Help().Key, multi.Submit.Keys()...),
+		}
 	case *huh.Confirm:
 		confirm := keys.Confirm
 		return []components.FooterItem{

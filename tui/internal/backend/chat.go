@@ -92,3 +92,12 @@ func (c Client) ListChats(ctx context.Context, token string) (contracts.Chats, e
 		path = fmt.Sprintf("/chats?limit=%d&before=%d", chatPageSize, before)
 	}
 }
+
+func (c Client) DeleteChat(ctx context.Context, token string, id int64) error {
+	err := c.request(ctx, http.MethodDelete, fmt.Sprintf("/chats/%d", id), token, http.StatusNoContent, nil)
+	// A chat removed by another session is already gone from this account.
+	if status, ok := errors.AsType[responseStatusError](err); ok && status.status == http.StatusNotFound {
+		return nil
+	}
+	return err
+}

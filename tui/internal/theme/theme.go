@@ -77,10 +77,18 @@ func (a *Appearance) CredentialsForm(isDark bool) *huh.Styles {
 	return styles
 }
 
-// Form styles Huh inputs and confirmations for the active appearance.
+// Form styles Huh fields for the active appearance.
 func (a *Appearance) Form(bool) *huh.Styles {
 	if !a.HighContrast {
-		return huh.ThemeCharm(true)
+		styles := huh.ThemeCharm(true)
+		secondary := a.SecondaryAccent()
+		for _, field := range []*huh.FieldStyles{&styles.Focused, &styles.Blurred} {
+			field.UnselectedOption = a.Text().Foreground(Foreground)
+			field.UnselectedPrefix = field.UnselectedPrefix.Foreground(Foreground)
+			field.SelectedOption = secondary
+			field.SelectedPrefix = field.SelectedPrefix.Foreground(secondary.GetForeground())
+		}
+		return styles
 	}
 	styles := huh.ThemeBase(true)
 	text, accent, selection := a.Text(), a.Accent(), a.Selection()
