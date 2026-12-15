@@ -8,17 +8,94 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    runs-on: windows-latest
+  test:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - name: Build and package
-        shell: pwsh
-        run: ./scripts/build.ps1
+      - run: go vet ./...
+      - run: go test ./...
+      - name: Check that the frontend and backend versions match
+        id: version
+        run: |
+          version=$(cat server/VERSION)
+          [[ "$version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          test "$version" = "$(cat tui/VERSION)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: test
+    if: github.ref == 'refs/heads/release'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Build and package all platforms
+        run: |
+          bash release/build.sh
+          tar -czf stelis-release.tar.gz release/dist release/compose.yaml release/Dockerfile release/.env.example
       - uses: actions/upload-artifact@v7
         with:
-          name: stelis-windows
-          path: dist/stelis-windows.zip
+          name: stelis-release-v${{ needs.test.outputs.version }}
+          path: stelis-release.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+      - name: Generate the frontend and API documentation
+        run: go run ./server/cmd/docs
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist/docs
+
+  pages:
+    needs: release
+    runs-on: ubuntu-latest
+    concurrency: github-pages
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  publish:
+    needs: [test, release]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    concurrency: publish-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: stelis-release-v${{ needs.test.outputs.version }}
+      - name: Update the README download
+        env:
+          VERSION: ${{ needs.test.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # An older build may finish after a more recent push.
+          head_sha=$(gh api "repos/$GH_REPO/commits/release" --jq .sha)
+          if [[ "$head_sha" != "$GITHUB_SHA" ]]; then
+            echo "Skipping superseded build $GITHUB_SHA"
+            exit 0
+          fi
+
+          title="Stelis v$VERSION"
+          notes="Download stelis-release.tar.gz for Linux, Windows and macOS. Built from $GITHUB_SERVER_URL/$GH_REPO/commit/$GITHUB_SHA."
+          if gh release view release-build > /dev/null; then
+            gh release upload release-build stelis-release.tar.gz --clobber
+            gh release edit release-build --title "$title" --notes "$notes"
+          else
+            gh release create release-build stelis-release.tar.gz --latest \
+              --target "$GITHUB_SHA" --title "$title" --notes "$notes"
+          fi
