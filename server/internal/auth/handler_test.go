@@ -178,3 +178,21 @@ func TestRegisterRejectsMissingFields(t *testing.T) {
 		t.Fatalf("expected error for missing username: %s", response.Body.String())
 	}
 }
+
+func TestSessionInfo(t *testing.T) {
+	mux := http.NewServeMux()
+	config := huma.DefaultConfig("Test", "1.0.0")
+	config.CreateHooks = nil
+	RegisterRoutes(humago.New(mux, config), nil)
+	for _, role := range []string{"user", "admin"} {
+		principal := models.Principal{SessionID: 42, UserID: 7, Role: role}
+		request := httptest.NewRequestWithContext(WithPrincipal(t.Context(), principal), http.MethodGet, "/auth/session", nil)
+		response := httptest.NewRecorder()
+		mux.ServeHTTP(response, request)
+		var got contracts.SessionInfo
+		want := contracts.SessionInfo{SessionID: 42, UserID: 7, Role: role}
+		if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &got) != nil || got != want {
+			t.Fatalf("session for %s: %d %s", role, response.Code, response.Body.String())
+		}
+	}
+}

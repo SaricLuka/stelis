@@ -10,3 +10,10 @@ type Credentials struct {
 type Token struct {
 	SessionToken string `json:"sessionToken"`
 }
+
+// SessionInfo identifies the authenticated account and its current access.
+type SessionInfo struct {
+	UserID    int64  `json:"userId"`
+	SessionID int64  `json:"sessionId"`
+	Role      string `json:"role"`
+}

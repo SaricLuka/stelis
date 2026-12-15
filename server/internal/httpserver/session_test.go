@@ -108,6 +108,7 @@ func TestPublicRoutesAndLogoutProtection(t *testing.T) {
 		{"POST", "/auth/login", `{}`, 422},
 		{"POST", "/auth/register", `{}`, 422},
 		{"POST", "/auth/logout", "", 401},
+		{"GET", "/auth/session", "", 401},
 		{"GET", "/api-providers", "", 401},
 		{"GET", "/api-protocols", "", 401},
 		{"GET", "/api-connections", "", 401},

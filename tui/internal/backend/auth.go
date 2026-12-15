@@ -34,3 +34,9 @@ func (c Client) Register(ctx context.Context, credentials contracts.Credentials)
 	}
 	return err
 }
+
+func (c Client) SessionInfo(ctx context.Context, token string) (contracts.SessionInfo, error) {
+	var info contracts.SessionInfo
+	err := c.request(ctx, http.MethodGet, "/auth/session", token, http.StatusOK, &info)
+	return info, err
+}

@@ -15,7 +15,23 @@ type LoginOutput struct {
 	Body struct{ contracts.Token }
 }
 
+type SessionOutput struct {
+	Body struct{ contracts.SessionInfo }
+}
+
 func RegisterRoutes(api huma.API, service *Service) {
+	huma.Get(api, "/auth/session", func(ctx context.Context, _ *struct{}) (*SessionOutput, error) {
+		principal, ok := PrincipalFromContext(ctx)
+		if !ok {
+			return nil, huma.Error401Unauthorized("A valid session is required.")
+		}
+		output := &SessionOutput{}
+		output.Body.SessionInfo = contracts.SessionInfo{
+			UserID: principal.UserID, SessionID: principal.SessionID, Role: principal.Role,
+		}
+		return output, nil
+	}, func(op *huma.Operation) { op.Summary = "Get the current session and role" }, huma.OperationTags("Auth"), httpaccess.User)
+
 	huma.Post(api, "/auth/logout", func(ctx context.Context, _ *struct{}) (*struct{}, error) {
 		principal, ok := PrincipalFromContext(ctx)
 		if !ok {
