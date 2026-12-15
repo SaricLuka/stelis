@@ -39,11 +39,13 @@ jobs:
       - name: Build and package all platforms
         run: |
           bash release/build.sh
-          tar -czf stelis-release.tar.gz release/dist release/compose.yaml release/Dockerfile release/.env.example
+          # Keep the extracted release self-contained and exclude the Pages site.
+          tar -czf dist/stelis-release.tar.gz --transform='s|^dist/|release/dist/|' \
+            dist/backend dist/frontend release/compose.yaml release/Dockerfile release/.env.example
       - uses: actions/upload-artifact@v7
         with:
           name: stelis-release-v${{ needs.test.outputs.version }}
-          path: stelis-release.tar.gz
+          path: dist/stelis-release.tar.gz
           if-no-files-found: error
           compression-level: 0
       - name: Generate the frontend and API documentation
@@ -77,7 +79,9 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: stelis-release-v${{ needs.test.outputs.version }}
+          path: dist
       - name: Update the README download
+        working-directory: dist
         env:
           VERSION: ${{ needs.test.outputs.version }}
           GH_TOKEN: ${{ github.token }}
@@ -94,6 +98,7 @@ jobs:
           notes="Download stelis-release.tar.gz for Linux, Windows and macOS. Built from $GITHUB_SERVER_URL/$GH_REPO/commit/$GITHUB_SHA."
           if gh release view release-build > /dev/null; then
             gh release upload release-build stelis-release.tar.gz --clobber
+            gh api --method PATCH "repos/$GH_REPO/git/refs/tags/release-build" -f sha="$GITHUB_SHA" --silent
             gh release edit release-build --title "$title" --notes "$notes"
           else
             gh release create release-build stelis-release.tar.gz --latest \
