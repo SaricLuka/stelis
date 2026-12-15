@@ -36,23 +36,32 @@ func generate() error {
 	if err := md.Convert(source, &guide); err != nil {
 		return err
 	}
-	page, err := template.ParseFiles("docs/index.html")
-	if err != nil {
-		return err
-	}
-	var index bytes.Buffer
-	// Goldmark renders the checked-in guide with raw HTML disabled.
-	if err := page.Execute(&index, struct {
-		Version string
-		Guide   template.HTML
-	}{version, template.HTML(guide.String())}); err != nil {
-		return err
-	}
-	if err := os.MkdirAll("dist/docs", 0755); err != nil {
+	if err := os.MkdirAll("dist/docs/downloads", 0755); err != nil {
 		return err
 	}
 	if err := os.WriteFile("dist/docs/openapi.json", schema, 0644); err != nil {
 		return err
 	}
-	return os.WriteFile("dist/docs/index.html", index.Bytes(), 0644)
+	// Goldmark renders the checked-in guide with raw HTML disabled.
+	data := struct {
+		Version string
+		Guide   template.HTML
+	}{version, template.HTML(guide.String())}
+
+	if err := render("docs/index.html", "dist/docs/index.html", data); err != nil {
+		return err
+	}
+	return render("docs/downloads.html", "dist/docs/downloads/index.html", data)
+}
+
+func render(source, destination string, data any) error {
+	page, err := template.ParseFiles(source)
+	if err != nil {
+		return err
+	}
+	var html bytes.Buffer
+	if err := page.Execute(&html, data); err != nil {
+		return err
+	}
+	return os.WriteFile(destination, html.Bytes(), 0644)
 }
