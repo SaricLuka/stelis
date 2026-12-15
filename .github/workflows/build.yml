@@ -39,13 +39,11 @@ jobs:
       - name: Build and package all platforms
         run: |
           bash release/build.sh
-          # Keep the extracted release self-contained and exclude the Pages site.
-          tar -czf dist/stelis-release.tar.gz --transform='s|^dist/|release/dist/|' \
-            dist/backend dist/frontend release/compose.yaml release/Dockerfile release/.env.example
+          bash release/package.sh
       - uses: actions/upload-artifact@v7
         with:
           name: stelis-release-v${{ needs.test.outputs.version }}
-          path: dist/stelis-release.tar.gz
+          path: dist/stelis-*
           if-no-files-found: error
           compression-level: 0
       - name: Generate the frontend and API documentation
@@ -54,25 +52,13 @@ jobs:
         with:
           path: dist/docs
 
-  pages:
-    needs: release
-    runs-on: ubuntu-latest
-    concurrency: github-pages
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
-
   publish:
     needs: [test, release]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     concurrency: publish-release
+    outputs:
+      published: ${{ steps.upload.outputs.published }}
     permissions:
       contents: write
     steps:
@@ -80,7 +66,8 @@ jobs:
         with:
           name: stelis-release-v${{ needs.test.outputs.version }}
           path: dist
-      - name: Update the README download
+      - name: Publish platform packages and full archive
+        id: upload
         working-directory: dist
         env:
           VERSION: ${{ needs.test.outputs.version }}
@@ -95,12 +82,28 @@ jobs:
           fi
 
           title="Stelis v$VERSION"
-          notes="Download stelis-release.tar.gz for Linux, Windows and macOS. Built from $GITHUB_SERVER_URL/$GH_REPO/commit/$GITHUB_SHA."
+          notes="Choose a frontend or backend at https://saricluka.github.io/stelis/downloads/ or use stelis-release.tar.gz for all platforms. Built from $GITHUB_SERVER_URL/$GH_REPO/commit/$GITHUB_SHA."
           if gh release view release-build > /dev/null; then
-            gh release upload release-build stelis-release.tar.gz --clobber
+            gh release upload release-build stelis-* --clobber
             gh api --method PATCH "repos/$GH_REPO/git/refs/tags/release-build" -f sha="$GITHUB_SHA" --silent
             gh release edit release-build --title "$title" --notes "$notes"
           else
-            gh release create release-build stelis-release.tar.gz --latest \
+            gh release create release-build stelis-* --latest \
               --target "$GITHUB_SHA" --title "$title" --notes "$notes"
           fi
+          echo "published=true" >> "$GITHUB_OUTPUT"
+
+  pages:
+    needs: publish
+    if: needs.publish.outputs.published == 'true'
+    runs-on: ubuntu-latest
+    concurrency: github-pages
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
