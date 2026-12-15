@@ -2,35 +2,31 @@
 
 ## Download
 
-**[Choose your frontend and backend](https://saricluka.github.io/stelis/downloads/)** · [All release files](https://github.com/SaricLuka/stelis/releases/tag/release-build)
+**[Download Stelis](https://saricluka.github.io/stelis/downloads/)** · [Latest release](https://github.com/SaricLuka/stelis/releases/latest)
 
-Select Linux, macOS or Windows and your processor for each component. Choose **Docker** for a containerized backend. Downloads require GitHub repository access.
+Choose the terminal UI for your operating system and processor. Each archive includes the same Docker setup for the backend and PostgreSQL. Downloads require GitHub repository access.
 
 [Frontend guide](https://saricluka.github.io/stelis/) · [Admin commands](https://saricluka.github.io/stelis/#admin-commands) · [API reference](https://saricluka.github.io/stelis/#api)
 
 ## Install
 
-1. Extract the packages into separate folders. Start [Docker with Compose](https://docs.docker.com/compose/install/) using Linux containers. Docker Desktop must be able to mount the backend folder.
-2. In the backend folder, copy `.env.example` to `.env`. Set different passwords for `POSTGRES_PASSWORD` (database admin) and `STELIS_DATABASE_PASSWORD` (backend). Keep port 3611 for the frontend.
-3. For an initial admin, provide `STELIS_ADMIN_USERNAME` and a single-quoted bcrypt hash in `STELIS_ADMIN_PASSWORD`. Otherwise leave both blank. Keep `.env` private.
-
-Native and Docker backends use separate database volumes. If you already use the full archive, choose **Docker** to keep using its database.
+1. Start [Docker with Compose](https://docs.docker.com/compose/install/) using Linux containers. Extract the archive and open a terminal in the `stelis/` folder.
+2. Copy `.env.example` to `.env`. Set different passwords for `POSTGRES_PASSWORD` (database admin) and `STELIS_DATABASE_PASSWORD` (backend). Keep port 3611 and keep the file private.
+3. For an initial admin, provide `STELIS_ADMIN_USERNAME` and a single-quoted bcrypt hash in `STELIS_ADMIN_PASSWORD`. Otherwise leave both blank.
 
 ## Run after installation
 
-Run the command for your backend package in its folder.
+Start both containers from `stelis/` and check [server health](http://127.0.0.1:3611/health) for `{"stelis":"1.3.0"}`.
 
-| Backend | Start |
-| --- | --- |
-| Linux or macOS | `docker compose up -d --wait` then `./stelis-server` |
-| Windows PowerShell | `docker compose up -d --wait` then `.\stelis-server.exe` |
-| Docker | `docker compose up -d --build --wait` |
+```sh
+docker compose up -d --build --wait
+```
 
-Check [server health](http://127.0.0.1:3611/health) for `{"stelis":"1.2.0"}`. In another terminal on the same computer, open the frontend folder and run `./stelis-tui` or `.\stelis-tui.exe` on Windows. Choose **Register** or **Login**.
+Launch the terminal UI in the same folder with `./stelis-tui` on Linux or macOS, or `.\stelis-tui.exe` in Windows PowerShell. Choose **Register** or **Login**.
 
-Press Ctrl+C to close a native process. Run `docker compose down` in the backend folder to stop containers and keep the data.
+Ctrl+C closes the UI. Run `docker compose down` to stop both containers and keep the database.
 
-The [full archive](https://github.com/SaricLuka/stelis/releases/download/release-build/stelis-release.tar.gz) still works with the Docker instructions above. Run Compose from `release/` and find the frontend under `dist/frontend/<os>-<arch>/` (`darwin` for macOS).
+**Upgrading from v1.2.0:** Docker installs reuse the `stelis-release` database volume. The former native backend used a separate `stelis-native` volume. Its data is not migrated automatically.
 
 ## Project structure
 
@@ -54,14 +50,14 @@ The [online guide](https://saricluka.github.io/stelis/) and [OpenAPI schema](htt
 ```sh
 go vet ./...
 go test ./...
-./release/build.sh       # Optional target: frontend, backend or docker
-./release/package.sh     # Package a full build with tar and zip
+./release/build.sh       # Optional target: frontend or docker
+./release/package.sh     # Create six packages with tar and zip
 go run ./server/cmd/docs # Generate dist/docs/
 ```
 
 Local builds write to `dist/frontend/` and `dist/backend/`. Packages are written to `dist/stelis-*`.
 Both binaries accept `--version`. GitHub Actions checks every push.
-Push `main` to `release` with `git push origin main:release` to publish the build and documentation after checks pass.
+For a new version, update both `VERSION` files on `main`, then run `git push origin main:release` to publish after checks pass.
 
 ## Run from source
 
