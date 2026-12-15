@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/signal"
 	"syscall"
@@ -13,6 +14,11 @@ import (
 )
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		fmt.Println(server.Version())
+		return
+	}
+
 	// Bootstrap logging is available even if environment or logger setup fails.
 	logging.Bootstrap(os.Stdout)
 	if err := envfile.Load(".env"); err != nil {
