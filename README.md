@@ -11,7 +11,7 @@
 ### 1. Extract the download
 
 Start [Docker with Compose](https://docs.docker.com/compose/install/) using Linux containers.
-Open a terminal in the download folder (PowerShell on Windows).
+Open a terminal in the download folder (PowerShell on Windows). If you use Docker Desktop, choose a folder it can mount for PostgreSQL setup.
 
 ```sh
 tar -xzf stelis-release.tar.gz
@@ -44,7 +44,7 @@ With Docker running, start PostgreSQL and the backend from `release/`.
 docker compose up -d --wait
 ```
 
-Open [server health](http://127.0.0.1:3611/health). You should see `{"stelis":"1.0.0"}`.
+Open [server health](http://127.0.0.1:3611/health). You should see `{"stelis":"1.1.0"}`.
 
 ### Launch the terminal UI
 
@@ -67,8 +67,9 @@ To stop the backend and PostgreSQL, run `docker compose down` in `release/`. Dat
 | `cmd/` | Server and terminal UI entry points |
 | `server/`, `tui/` | Backend and terminal UI implementations |
 | `internal/` | Shared models, JSON contracts and validation rules |
-| `scripts/` | PostgreSQL setup and Windows build |
-| `release/` | Build script, Compose files and generated `dist/` |
+| `scripts/` | Development commands and PostgreSQL setup |
+| `release/` | Build script, Dockerfile, Compose configuration and example environment |
+| `dist/` | Generated frontend and backend binaries, documentation and release archive |
 | `docs/` | [Frontend commands and UML diagrams](docs/frontend.md) and page template |
 | `server/cmd/docs/` | Static documentation generator |
 
@@ -78,14 +79,30 @@ The [online guide](https://saricluka.github.io/stelis/) and [OpenAPI schema](htt
 
 ## Test and build
 
-From the repository root with Go 1.27.2 and Bash installed, run the following commands.
-
 ```sh
 go vet ./...
 go test ./...
-./release/build.sh       # Optionally specify frontend or backend
+./release/build.sh       # Optional target: frontend, backend or docker
 go run ./server/cmd/docs # Generate dist/docs/
 ```
 
+Local builds write to `dist/frontend/` and `dist/backend/`. GitHub Actions packages these under `release/dist/` inside the download.
 Both binaries accept `--version`. GitHub Actions checks every push.
 Push `main` to `release` with `git push origin main:release` to publish the build and documentation after checks pass.
+
+## Run from source
+
+Use Bash, Go 1.27.2 and Docker Compose from the repository root.
+On first use, copy `.env.example` to `.env` and set both database passwords.
+
+```sh
+./scripts/start.sh      # Start the backend and PostgreSQL in Docker
+./scripts/frontend.sh   # Launch the terminal UI locally
+```
+
+Press Ctrl+C to close the UI. The backend and database keep running.
+
+```sh
+./scripts/compose.sh logs -f server   # Follow backend logs
+./scripts/stop.sh                     # Stop both containers and keep the data
+```

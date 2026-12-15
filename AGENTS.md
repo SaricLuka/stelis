@@ -73,3 +73,19 @@
 - Use Conventional Commit prefixes such as `feat:`, `fix:`, `refactor:`, `chore:`, and `docs:`.
 - Write concise commit messages describing the change; do not add AI attribution or AI co-author trailers.
 - Only create commits when the user requests them, and use the branch they specify.
+
+# Publishing a release
+
+- Keep generated files under the ignored root `dist/`. The frontend and backend builds go in `dist/frontend/` and `dist/backend/`, the Pages site in `dist/docs/`, and the archive in `dist/stelis-release.tar.gz`. Keep source Docker files and the build script in `release/`.
+- For a requested version change, update `server/VERSION`, `tui/VERSION` and the README health response together. Run `go vet ./...`, `go test ./...`, `./release/build.sh` and `go run ./server/cmd/docs` from the repository root.
+- When the user requests publication, fetch `origin`, check branch state and commit the reviewed changes on `main`. Promote the same commit with a fast-forward only. Stop on divergence and never force-push.
+
+```sh
+git push origin main
+git switch release
+git merge --ff-only main
+git push origin release
+git switch main
+```
+
+- Verify that both remote branches point to the intended commit. Check the GitHub Actions runs for both pushes. Every push runs tests. The `release` push also publishes the cross-platform archive and GitHub Pages. Verify the README download, version and published OpenAPI schema.
