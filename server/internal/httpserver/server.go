@@ -18,14 +18,25 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 )
 
+func newAPI(mux *http.ServeMux, version string) huma.API {
+	apiConfig := huma.DefaultConfig("Stelis API", version)
+	apiConfig.CreateHooks = nil
+	return humago.New(mux, apiConfig)
+}
+
+// OpenAPI builds the same route descriptions without starting a listener.
+// Registration never calls handlers, so no database or services are needed.
+func OpenAPI(version string) *huma.OpenAPI {
+	api := newAPI(http.NewServeMux(), version)
+	registerRoutes(api, version, nil, nil, nil, nil)
+	return api.OpenAPI()
+}
+
 func Run(ctx context.Context, settings config.ServerConfig, version string, authService *auth.Service, connectionService *apiconnection.Service, adminRepository *admin.Repository, chatService *chat.Service) error {
 	address := net.JoinHostPort(settings.Host, strconv.Itoa(settings.Port))
 	mux := http.NewServeMux()
 
-	apiConfig := huma.DefaultConfig("Stelis API", version)
-	apiConfig.CreateHooks = nil
-	api := humago.New(mux, apiConfig)
-
+	api := newAPI(mux, version)
 	registerRoutes(api, version, authService, connectionService, adminRepository, chatService)
 
 	listener, err := net.Listen("tcp", address)

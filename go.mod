@@ -11,6 +11,7 @@ require (
 	github.com/charmbracelet/x/ansi v0.11.9 // TUI character widths
 	github.com/danielgtaylor/huma/v2 v2.39.1 // OpenAPI
 	github.com/go-playground/validator/v10 v10.30.6 // Shared input validation
+	github.com/yuin/goldmark v1.7.8 // Frontend documentation
 )
 
 require (
@@ -50,7 +51,6 @@ require (
 	github.com/sahilm/fuzzy v0.1.3 // indirect
 	github.com/subosito/gotenv v1.6.0 // Local .env loading
 	github.com/xo/terminfo v1.0.0 // indirect
-	github.com/yuin/goldmark v1.7.8 // indirect
 	github.com/yuin/goldmark-emoji v1.0.5 // indirect
 	golang.org/x/crypto v0.58.0 // indirect
 	golang.org/x/net v0.60.0 // indirect

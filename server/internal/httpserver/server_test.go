@@ -1,13 +1,32 @@
 package httpserver
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
 	"github.com/SaricLuka/stelis/server/internal/config"
 )
+
+func TestStaticOpenAPIMatchesServer(t *testing.T) {
+	mux := http.NewServeMux()
+	registerRoutes(newAPI(mux, "test"), "test", nil, nil, nil, nil)
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/openapi.json", nil))
+
+	schema, err := json.Marshal(OpenAPI("test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response.Code != http.StatusOK || !bytes.Equal(response.Body.Bytes(), schema) {
+		t.Fatal("generated documentation differs from GET /openapi.json")
+	}
+}
 
 func TestRunCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
