@@ -72,9 +72,9 @@ func newChatScreen(chats *chatsScreen, chat models.Chat) *chatScreen {
 
 func (*chatScreen) commandScreen() command.Screen { return command.Chat }
 
-func (s *chatScreen) commands() command.Catalog {
+func (s *chatScreen) commands() (command.Catalog, command.AdminLoader) {
 	menu := chatMenu{chats: s.chats, active: s}
-	return command.Catalog{menu.providerCommand(), menu.modelCommand(), menu.connectionCommand()}
+	return command.Catalog{menu.providerCommand(), menu.modelCommand(), menu.connectionCommand()}, nil
 }
 
 func (s *chatScreen) busy() bool {

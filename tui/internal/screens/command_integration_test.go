@@ -25,11 +25,12 @@ func typeText(m *model, text string) {
 	}
 }
 
-func openCommands(m *model, text ...string) {
-	m.Update(tea.KeyPressMsg{Code: 'x', Mod: tea.ModCtrl})
+func openCommands(m *model, text ...string) tea.Cmd {
+	_, cmd := m.Update(tea.KeyPressMsg{Code: 'x', Mod: tea.ModCtrl})
 	for _, value := range text {
 		typeText(m, value)
 	}
+	return cmd
 }
 
 // dispatchCommand delivers navigation and request results without running recurring timers.
@@ -451,5 +452,23 @@ func TestCommandFooterSwitchesAndPersists(t *testing.T) {
 	press(m, tea.KeyEsc)
 	if content := m.View().Content; !strings.Contains(content, "Move:") || !strings.Contains(content, "Commands: Ctrl+X") {
 		t.Fatal("full mode should restore movement and action shortcuts")
+	}
+}
+
+func TestCtrlXClosesCommandPrompt(t *testing.T) {
+	m := newTestModel(t)
+	menu := m.active
+	toggle := tea.KeyPressMsg{Code: 'x', Mod: tea.ModCtrl}
+	m.Update(toggle)
+	m.Update(toggle)
+	if m.prompt != nil || m.active != menu {
+		t.Fatal("Ctrl+X should close the picker")
+	}
+
+	openCommands(m, "theme")
+	press(m, tea.KeyEnter)
+	m.Update(toggle)
+	if m.prompt != nil || m.active != menu {
+		t.Fatal("Ctrl+X should close a submenu")
 	}
 }

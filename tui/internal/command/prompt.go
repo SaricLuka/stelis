@@ -2,6 +2,7 @@ package command
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/list"
@@ -13,42 +14,44 @@ import (
 )
 
 type Prompt struct {
-	ctx        context.Context
-	cancelLoad context.CancelFunc
-	appearance *theme.Appearance
-	input      textinput.Model
-	width      int
-	commands   []Choice
-	searching  bool
-	options    components.MenuList
-	output     Output
-	form       *promptForm
+	ctx           context.Context
+	cancel        context.CancelFunc
+	cancelLoad    context.CancelFunc
+	userCommands  Catalog
+	adminCommands Catalog
+	adminPage     bool
+	screen        Screen
+	appearance    *theme.Appearance
+	input         textinput.Model
+	width         int
+	searching     bool
+	options       components.MenuList
+	output        Output
+	form          *promptForm
 }
 
 // Message delivers a command result or form update to its originating prompt.
 type Message struct {
-	prompt *Prompt
-	load   context.Context
-	output Output
-	form   *promptForm
-	input  tea.Msg
+	prompt  *Prompt
+	catalog *catalogResult
+	load    context.Context
+	output  Output
+	form    *promptForm
+	input   tea.Msg
 }
 
 func NewPrompt(ctx context.Context, commands Catalog, screen Screen, appearance *theme.Appearance, width int) *Prompt {
+	ctx, cancel := context.WithCancel(ctx)
 	prompt := &Prompt{
-		ctx:        ctx,
-		width:      width,
-		appearance: appearance,
-		input:      textinput.New(),
-		searching:  true,
-		options:    components.NewMenuList(nil, appearance, move),
-	}
-	available := commands.forScreen(screen)
-	for _, cmd := range available {
-		prompt.commands = append(prompt.commands, Choice{
-			Label:  "/" + cmd.Name,
-			Select: func() Output { return cmd.Open(available) },
-		})
+		ctx:          ctx,
+		cancel:       cancel,
+		screen:       screen,
+		userCommands: commands.forScreen(screen),
+		width:        width,
+		appearance:   appearance,
+		input:        textinput.New(),
+		searching:    true,
+		options:      components.NewMenuList(nil, appearance, move),
 	}
 	styles := prompt.input.Styles()
 	styles.Focused.Prompt = appearance.Accent()
@@ -61,6 +64,28 @@ func NewPrompt(ctx context.Context, commands Catalog, screen Screen, appearance 
 	return prompt
 }
 
+// AdminLoader checks the session and supplies the admin page for this prompt.
+type AdminLoader func(context.Context) (Catalog, tea.Msg)
+
+type catalogResult struct {
+	commands Catalog
+	result   tea.Msg
+}
+
+func (p *Prompt) Init(load AdminLoader) tea.Cmd {
+	focus := p.input.Focus()
+	if load == nil {
+		return focus
+	}
+	return tea.Batch(focus, func() tea.Msg {
+		commands, result := load(p.ctx)
+		return Message{prompt: p, catalog: &catalogResult{commands: commands, result: result}}
+	})
+}
+
+// Close cancels both the role lookup and any in-flight command.
+func (p *Prompt) Close() { p.cancel() }
+
 func (p *Prompt) Resize(width int) {
 	p.width = width
 	// Both prompts use ASCII, so their byte length is also their column width.
@@ -70,10 +95,8 @@ func (p *Prompt) Resize(width int) {
 // Result belongs to the active screen once the command finishes.
 func (p *Prompt) Result() tea.Msg { return p.output.Result }
 
-func (p *Prompt) Focus() tea.Cmd { return p.input.Focus() }
-
-// CancelLoad also invalidates queued results when returning to the command list.
-func (p *Prompt) CancelLoad() {
+// cancelRequest also invalidates queued results when returning to the command list.
+func (p *Prompt) cancelRequest() {
 	if p.cancelLoad != nil {
 		p.cancelLoad()
 		p.cancelLoad = nil
@@ -98,18 +121,23 @@ func (p *Prompt) handleKey(key tea.KeyPressMsg) (bool, tea.Cmd) {
 	switch {
 	case p.output.Saving:
 		return false, nil
+	case Open.Matches(key):
+		return true, nil
 	case p.escapeShortcut().Matches(key):
 		if p.searching {
 			return true, nil
 		}
-		p.CancelLoad()
+		p.cancelRequest()
 		p.output = Output{}
 		p.form = nil
 		p.searching = true
 		p.resetInput("/")
-		return false, p.Focus()
+		return false, p.input.Focus()
 	case p.form != nil:
 		return p.updateForm(key)
+	case p.canSwitchPage() && switchPage.Matches(key):
+		p.adminPage = !p.adminPage
+		p.resetInput("/")
 	case p.choiceShortcut().Matches(key):
 		if choice, ok := p.options.SelectedItem().(Choice); ok {
 			return p.show(choice.Select())
@@ -123,7 +151,18 @@ func (p *Prompt) handleKey(key tea.KeyPressMsg) (bool, tea.Cmd) {
 }
 
 func (p *Prompt) handleMessage(msg Message) (bool, tea.Cmd) {
-	if p != msg.prompt || p.form != msg.form {
+	if p != msg.prompt || p.ctx.Err() != nil {
+		return false, nil
+	}
+	if catalog := msg.catalog; catalog != nil {
+		// A pending write must deliver its own result before the prompt closes.
+		if catalog.result != nil && !p.output.Saving {
+			return p.show(Output{Result: catalog.result})
+		}
+		p.adminCommands = catalog.commands.forScreen(p.screen)
+		return false, nil
+	}
+	if p.form != msg.form {
 		return false, nil
 	}
 	if msg.form != nil {
@@ -133,8 +172,12 @@ func (p *Prompt) handleMessage(msg Message) (bool, tea.Cmd) {
 	if msg.load == nil || msg.load.Err() != nil {
 		return false, nil
 	}
-	p.CancelLoad()
+	p.cancelRequest()
 	return p.show(msg.output)
+}
+
+func (p *Prompt) canSwitchPage() bool {
+	return p.searching && len(p.adminCommands) > 0
 }
 
 func (p *Prompt) hasFilter() bool {
@@ -163,18 +206,26 @@ func (p *Prompt) resetInput(prefix string) {
 
 func (p *Prompt) refreshOptions() {
 	query := strings.ToLower(strings.TrimSpace(p.input.Value()))
-	choices := p.output.Choices
-	matches := strings.Contains
-	if p.searching {
-		choices = p.commands
-		matches = strings.HasPrefix
-		query = "/" + strings.TrimPrefix(query, "/")
-	}
-
 	var items []list.Item
-	for _, choice := range choices {
-		if matches(strings.ToLower(choice.Label), query) {
-			items = append(items, choice)
+	if p.searching {
+		query = "/" + strings.TrimPrefix(query, "/")
+		commands := p.userCommands
+		if p.adminPage {
+			commands = p.adminCommands
+		}
+		for _, cmd := range commands {
+			label := "/" + cmd.Name
+			if strings.HasPrefix(strings.ToLower(label), query) {
+				items = append(items, Choice{Label: label, Select: func() Output {
+					return cmd.Open(slices.Concat(p.userCommands, p.adminCommands))
+				}})
+			}
+		}
+	} else {
+		for _, choice := range p.output.Choices {
+			if strings.Contains(strings.ToLower(choice.Label), query) {
+				items = append(items, choice)
+			}
 		}
 	}
 	p.options.SetItems(items)
@@ -215,7 +266,7 @@ func (p *Prompt) Layout(view components.ScreenView, size tea.WindowSizeMsg, comp
 			Widget: p.form,
 		}
 		if !compactFooter {
-			view.Footer = append(p.form.shortcuts, p.escapeShortcut())
+			view.Footer = append(p.form.shortcuts, components.BackEsc, closeToggle)
 		}
 		return view.Layout(*p.appearance, size, nil)
 	}
@@ -228,6 +279,13 @@ func (p *Prompt) Layout(view components.ScreenView, size tea.WindowSizeMsg, comp
 
 func (p *Prompt) panel() components.Panel {
 	panel := components.Panel{Heading: p.output.Heading, Lines: p.output.Lines}
+	if p.canSwitchPage() {
+		panel.FooterStatus = "user 1/2"
+		if p.adminPage {
+			panel.FooterStatus = "admin 2/2"
+		}
+		panel.Shortcuts = append(panel.Shortcuts, switchPage)
+	}
 	if p.hasFilter() {
 		panel.Input = p.input.View()
 		panel.Options = &p.options
@@ -244,6 +302,9 @@ func (p *Prompt) panel() components.Panel {
 	}
 	if !p.output.Saving {
 		panel.Shortcuts = append(panel.Shortcuts, p.escapeShortcut())
+		if !p.searching {
+			panel.Shortcuts = append(panel.Shortcuts, closeToggle)
+		}
 	}
 	return panel
 }

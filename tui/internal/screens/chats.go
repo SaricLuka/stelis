@@ -93,6 +93,15 @@ func (s *chatsScreen) Update(msg tea.Msg) (screen, tea.Cmd) {
 	switch msg := msg.(type) {
 	case chatsResult:
 		return s.onChatsLoaded(msg)
+	case adminChanged:
+		if msg.screen != s {
+			return s, nil
+		}
+		if msg.logout {
+			return s.finishLogout(), nil
+		}
+		s.status = msg.status
+		return s, nil
 	case chatsDeleted:
 		return s.onChatsDeleted(msg)
 	case connectionChanged:
@@ -219,12 +228,12 @@ func (s *chatsScreen) targetLabel(target contracts.ChatTarget) string {
 	return fmt.Sprintf("%s · model %s", name, components.TerminalText(model))
 }
 
-func (s *chatsScreen) commands() command.Catalog {
+func (s *chatsScreen) commands() (command.Catalog, command.AdminLoader) {
 	if s.confirm != nil {
-		return nil
+		return nil, nil
 	}
 	menu := chatMenu{chats: s}
-	return command.Catalog{menu.defaultCommand(), menu.connectionCommand(), s.chatCommand()}
+	return command.Catalog{menu.defaultCommand(), menu.connectionCommand(), s.chatCommand()}, s.adminCommands
 }
 
 func (s *chatsScreen) chatCommand() command.Command {

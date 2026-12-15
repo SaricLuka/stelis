@@ -8,11 +8,12 @@ import (
 
 // Panel presents input followed by its details and shortcuts beneath the screen body.
 type Panel struct {
-	Input     string
-	Heading   string
-	Lines     []string
-	Options   *MenuList
-	Shortcuts []FooterItem
+	Input        string
+	Heading      string
+	Lines        []string
+	Options      *MenuList
+	FooterStatus string
+	Shortcuts    []FooterItem
 }
 
 const maxPanelOptionRows = 3
@@ -26,6 +27,9 @@ func (p Panel) layout(appearance theme.Appearance, width, height, minBody int) s
 	}
 	top := joinBlocks(heading, input)
 	shortcuts := p.Shortcuts
+	if p.FooterStatus != "" {
+		shortcuts = append([]FooterItem{footerText(p.FooterStatus)}, shortcuts...)
+	}
 	optionCount := 0
 	if p.Options != nil {
 		shortcuts = p.Options.withPosition(shortcuts)

@@ -23,7 +23,7 @@ type screen interface {
 type appearanceChanged struct{}
 
 type screenCommands interface {
-	commands() command.Catalog
+	commands() (command.Catalog, command.AdminLoader)
 }
 
 // model routes input to the active screen and handles terminal-wide events.
@@ -95,12 +95,13 @@ func (m *model) route(msg tea.Msg) tea.Cmd {
 			return m.updatePrompt(msg)
 		}
 		if command.Open.Matches(msg) {
-			commands := m.commands
+			var extra command.Catalog
+			var load command.AdminLoader
 			if local, ok := m.active.(screenCommands); ok {
-				commands = slices.Concat(commands, local.commands())
+				extra, load = local.commands()
 			}
-			m.prompt = command.NewPrompt(m.ctx, commands, m.active.commandScreen(), m.appearance, m.size.Width)
-			return m.prompt.Focus()
+			m.prompt = command.NewPrompt(m.ctx, slices.Concat(m.commands, extra), m.active.commandScreen(), m.appearance, m.size.Width)
+			return m.prompt.Init(load)
 		}
 	case tea.PasteMsg:
 		if m.prompt != nil {
@@ -140,7 +141,7 @@ func (m *model) updatePrompt(msg tea.Msg) tea.Cmd {
 
 func (m *model) closePrompt() {
 	if m.prompt != nil {
-		m.prompt.CancelLoad()
+		m.prompt.Close()
 		m.prompt = nil
 	}
 }

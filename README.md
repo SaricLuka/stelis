@@ -56,8 +56,9 @@ Back from the chat list opens a logout prompt. Use ←/→ to choose and Enter t
 confirm. Signing in saves the session so the TUI can reopen your chats while
 it is valid. Logging out removes the saved session.
 
-Press Ctrl+X to open commands from any screen. Type a command name to narrow
-the list, or use ↑/↓ to browse. Press Enter or Tab to open the highlighted command.
+Press Ctrl+X to open commands from any screen. Press it again to close the
+prompt, except while saving changes. Type a command name to narrow the list,
+or use ↑/↓ to browse. Press Enter or Tab to open the highlighted command.
 In a dropdown, type any part of a choice to filter the list. Use ↑/↓ to
 highlight a match and Enter to confirm. Press Esc inside a command to return
 to the command list. Press Esc there to close the prompt.
@@ -68,6 +69,15 @@ for purple accents on a near-black plum background.
 Open `/footer` and choose **Compact** to hide all keyboard shortcut labels,
 or **Full** to show them. List position and status remain visible, and the
 keys work in both modes.
+
+On the Chats screen, admins can use ← or → to switch between **user 1/2**
+and **admin 2/2** once the role check completes. Switching pages clears the
+filter. The picker always opens on the user page.
+
+- `/users` lists accounts and roles. Select an account to view and revoke sessions,
+  change its role, or delete it. Each change requires confirmation.
+- `/add-provider` lets you choose a protocol and enter a provider name and base
+  URL. The new provider is available to everyone through `/connection`.
 
 The TUI creates a JSON config file on first launch:
 
@@ -91,7 +101,8 @@ leave the list empty for a global command. Return `Choices` for a dropdown,
 `Form` for typed input, or `Load` to fetch choices in a Bubble Tea command.
 Pass callbacks into the constructor for actions owned by another part of the
 TUI, as `/theme` does for saving settings. Commands that belong to a screen
-instance can be supplied by that screen's `commands()` method.
+instance can be supplied by that screen's `commands()` method. It returns
+the regular catalog and an optional loader for the admin page.
 
 ## Project structure
 
@@ -103,7 +114,7 @@ internal/
     apiconnection.go  Connection, provider, and protocol catalog models
     chat.go           Conversation and message entities
   contracts/          Shared JSON request and response data for backend and Go TUI
-    auth.go           Login/registration credentials and login token response
+    auth.go           Credentials, login token, and current session details
     apiconnection.go  Connection settings and connection/provider/protocol arrays
     admin.go          Role changes, provider creation, and admin response arrays
     chat.go           Chat targets, creation, new messages, and chat/message/model arrays
@@ -175,7 +186,7 @@ tui/
   version.go          Public frontend Version() accessor
   tui.go              Public TUI startup API
   internal/
-    backend/          HTTP client for health, registration, sessions, connections, and chats
+    backend/          HTTP client for health, auth, admin, connections, and chats
     command/          Slash command catalog, prompts, dropdowns, and forms
       builtin/        Built-in command definitions, one file per command
     components/       Shared layout, lists, forms, panels, and shortcuts
@@ -184,6 +195,7 @@ tui/
     screens/          Root navigation and individual screen models
       main.go         Main menu model and choices
       chat_commands.go  Default and per-chat connection and model choices
+      admin.go          User, role, session, and provider commands
       connection.go     Connection forms and provider selection
       delete_chat.go    Chat selection and deletion
     theme/            Default and high-contrast terminal styles
@@ -324,6 +336,11 @@ huma.Get(api, "/health", healthHandler, httpaccess.Public)
 huma.Get(api, "/profile", profileHandler, httpaccess.User)
 huma.Get(api, "/admin/users", listUsersHandler, httpaccess.Admin)
 ```
+
+`GET /auth/session` returns the authenticated session's `userId`, `sessionId`,
+and current `role`. The TUI checks this each time you open commands on the Chats
+screen. Reopen the prompt to see changes to your role. The server checks
+permissions on every request.
 
 `POST /auth/logout` deletes the authenticated session by ID and returns HTTP 204
 without a body. Other login sessions remain active. Reusing the deleted session

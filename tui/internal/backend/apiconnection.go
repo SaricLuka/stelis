@@ -71,3 +71,9 @@ func singleConnection(result contracts.Connections, id int64, err error) (models
 func (c Client) DeleteConnection(ctx context.Context, token string, id int64) error {
 	return c.request(ctx, http.MethodDelete, connectionPath(id), token, http.StatusNoContent, nil)
 }
+
+func (c Client) ListProtocols(ctx context.Context, token string) (contracts.Protocols, error) {
+	var protocols contracts.Protocols
+	err := c.request(ctx, http.MethodGet, "/api-protocols", token, http.StatusOK, &protocols)
+	return protocols, err
+}
