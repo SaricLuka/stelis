@@ -2,63 +2,35 @@
 
 ## Download
 
-**[Download Stelis for Linux, Windows and macOS](https://github.com/SaricLuka/stelis/releases/download/release-build/stelis-release.tar.gz)** · [Release details](https://github.com/SaricLuka/stelis/releases/tag/release-build)
+**[Choose your frontend and backend](https://saricluka.github.io/stelis/downloads/)** · [All release files](https://github.com/SaricLuka/stelis/releases/tag/release-build)
+
+Select Linux, macOS or Windows and your processor for each component. Choose **Docker** for a containerized backend. Downloads require GitHub repository access.
 
 [Frontend guide](https://saricluka.github.io/stelis/) · [Admin commands](https://saricluka.github.io/stelis/#admin-commands) · [API reference](https://saricluka.github.io/stelis/#api)
 
 ## Install
 
-### 1. Extract the download
+1. Extract the packages into separate folders. Start [Docker with Compose](https://docs.docker.com/compose/install/) using Linux containers. Docker Desktop must be able to mount the backend folder.
+2. In the backend folder, copy `.env.example` to `.env`. Set different passwords for `POSTGRES_PASSWORD` (database admin) and `STELIS_DATABASE_PASSWORD` (backend). Keep port 3611 for the frontend.
+3. For an initial admin, provide `STELIS_ADMIN_USERNAME` and a single-quoted bcrypt hash in `STELIS_ADMIN_PASSWORD`. Otherwise leave both blank. Keep `.env` private.
 
-Start [Docker with Compose](https://docs.docker.com/compose/install/) using Linux containers.
-Open a terminal in the download folder (PowerShell on Windows). If you use Docker Desktop, choose a folder it can mount for PostgreSQL setup.
-
-```sh
-tar -xzf stelis-release.tar.gz
-cd release
-cp .env.example .env
-```
-
-### 2. Configure the environment
-
-Open `.env` in the current folder (`release/`) with a text editor. Keep it private.
-Shell variables override values in this file.
-
-- Set different passwords for `POSTGRES_PASSWORD` (database admin) and `STELIS_DATABASE_PASSWORD` (backend).
-- Keep `STELIS_SERVER_PORT=3611` for the terminal UI.
-- To create an initial admin, set `STELIS_ADMIN_USERNAME` and put a single-quoted bcrypt hash in `STELIS_ADMIN_PASSWORD`. Otherwise, leave both blank.
-
-### 3. Build the backend image
-
-Save `.env`, then run this once from `release/`.
-
-```sh
-docker compose build server
-```
+Native and Docker backends use separate database volumes. If you already use the full archive, choose **Docker** to keep using its database.
 
 ## Run after installation
 
-With Docker running, start PostgreSQL and the backend from `release/`.
+Run the command for your backend package in its folder.
 
-```sh
-docker compose up -d --wait
-```
+| Backend | Start |
+| --- | --- |
+| Linux or macOS | `docker compose up -d --wait` then `./stelis-server` |
+| Windows PowerShell | `docker compose up -d --wait` then `.\stelis-server.exe` |
+| Docker | `docker compose up -d --build --wait` |
 
-Open [server health](http://127.0.0.1:3611/health). You should see `{"stelis":"1.1.0"}`.
+Check [server health](http://127.0.0.1:3611/health) for `{"stelis":"1.2.0"}`. In another terminal on the same computer, open the frontend folder and run `./stelis-tui` or `.\stelis-tui.exe` on Windows. Choose **Register** or **Login**.
 
-### Launch the terminal UI
+Press Ctrl+C to close a native process. Run `docker compose down` in the backend folder to stop containers and keep the data.
 
-Run the command for your computer from `release/`.
-
-| System | Intel or AMD (x64) | ARM64 (including Apple silicon) |
-| --- | --- | --- |
-| Linux | `./dist/frontend/linux-amd64/stelis-tui` | `./dist/frontend/linux-arm64/stelis-tui` |
-| macOS | `./dist/frontend/darwin-amd64/stelis-tui` | `./dist/frontend/darwin-arm64/stelis-tui` |
-| Windows PowerShell | `.\dist\frontend\windows-amd64\stelis-tui.exe` | `.\dist\frontend\windows-arm64\stelis-tui.exe` |
-
-Choose **Register** or **Login**. Ctrl+C closes the UI. To reopen it, repeat the UI command.
-
-To stop the backend and PostgreSQL, run `docker compose down` in `release/`. Database data persists.
+The [full archive](https://github.com/SaricLuka/stelis/releases/download/release-build/stelis-release.tar.gz) still works with the Docker instructions above. Run Compose from `release/` and find the frontend under `dist/frontend/<os>-<arch>/` (`darwin` for macOS).
 
 ## Project structure
 
@@ -69,7 +41,7 @@ To stop the backend and PostgreSQL, run `docker compose down` in `release/`. Dat
 | `internal/` | Shared models, JSON contracts and validation rules |
 | `scripts/` | Development commands and PostgreSQL setup |
 | `release/` | Build script, Dockerfile, Compose configuration and example environment |
-| `dist/` | Generated frontend and backend binaries, documentation and release archive |
+| `dist/` | Generated binaries, documentation and release packages |
 | `docs/` | [Frontend commands and UML diagrams](docs/frontend.md) and page template |
 | `server/cmd/docs/` | Static documentation generator |
 
@@ -83,10 +55,11 @@ The [online guide](https://saricluka.github.io/stelis/) and [OpenAPI schema](htt
 go vet ./...
 go test ./...
 ./release/build.sh       # Optional target: frontend, backend or docker
+./release/package.sh     # Package a full build with tar and zip
 go run ./server/cmd/docs # Generate dist/docs/
 ```
 
-Local builds write to `dist/frontend/` and `dist/backend/`. GitHub Actions packages these under `release/dist/` inside the download.
+Local builds write to `dist/frontend/` and `dist/backend/`. Packages are written to `dist/stelis-*`.
 Both binaries accept `--version`. GitHub Actions checks every push.
 Push `main` to `release` with `git push origin main:release` to publish the build and documentation after checks pass.
 
