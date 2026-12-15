@@ -76,7 +76,8 @@
 
 # Publishing a release
 
-- Keep generated files under the ignored root `dist/`. The frontend and backend builds go in `dist/frontend/` and `dist/backend/`, the Pages site in `dist/docs/`, and the platform packages and full archive in `dist/stelis-*`. Keep source Docker files and the build script in `release/`.
+- Keep generated files under the ignored root `dist/`. The frontend and backend builds go in `dist/frontend/` and `dist/backend/`, the Pages site in `dist/docs/`, and the six platform packages in `dist/stelis-*`. Keep source Docker files and the build script in `release/`.
+- Only the terminal UI differs by platform. Every package includes the same Docker Compose setup, both Linux server architectures and PostgreSQL initialization SQL. Never package a real `.env` file.
 - For a requested version change, update `server/VERSION`, `tui/VERSION` and the README health response together. Run `go vet ./...`, `go test ./...`, `./release/build.sh`, `./release/package.sh` and `go run ./server/cmd/docs` from the repository root.
 - When the user requests publication, fetch `origin`, check branch state and commit the reviewed changes on `main`. Promote the same commit with a fast-forward only. Stop on divergence and never force-push.
 
@@ -88,4 +89,4 @@ git push origin release
 git switch main
 ```
 
-- Verify that both remote branches point to the intended commit. Check the GitHub Actions runs for both pushes. Every push runs tests. The `release` push also publishes the platform packages, full archive and GitHub Pages. Verify that every download selector links to an uploaded asset and check the published version and OpenAPI schema.
+- Verify that both remote branches point to the intended commit. Check the GitHub Actions runs for both pushes. Every push runs tests. The `release` push publishes a versioned GitHub release and GitHub Pages. Each new release commit needs an unused `v<version>` tag. Rerunning the same commit can resume Pages deployment. Verify that every download selector links to an uploaded asset and check the published version and OpenAPI schema.

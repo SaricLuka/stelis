@@ -14,7 +14,7 @@
     main { max-width: 64rem; margin: auto; padding: clamp(2rem, 6vw, 4rem) 4% 2rem; }
     h1 { font-size: clamp(2rem, 5vw, 3rem); margin: 0; letter-spacing: -.04em; }
     p { margin: .4rem 0 1.2rem; color: #5e536d; }
-    .packages:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1.25rem; margin: 2rem 0; }
+    .packages { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1.25rem; margin: 2rem 0; }
     section { min-width: 0; border: 1px solid #ded7ea; border-radius: 1rem; padding: 1.5rem; background: white; }
     h2 { display: flex; align-items: center; gap: .75rem; margin: 0 0 .75rem; font-size: 1.4rem; }
     svg { stroke: #6437a4; stroke-width: 1.7; fill: none; background: #f2ecff; border-radius: .6rem; padding: .5rem; width: 2.6rem; height: 2.6rem; }
@@ -27,6 +27,7 @@
     ol { padding-left: 1.25rem; font-size: .94rem; margin: 1.25rem 0 0; }
     li + li { margin-top: .45rem; }
     code { color: #57268e; overflow-wrap: anywhere; }
+    .command { display: block; padding: .6rem; margin: .4rem 0; background: #f5f1fb; border-radius: .4rem; }
     footer { border-top: 1px solid #ded7ea; padding-top: 1rem; font-size: .94rem; }
     @media (max-width: 30rem) { nav { gap: .7rem; font-size: .85rem; } section { padding: 1rem; } }
   </style>
@@ -39,90 +40,70 @@
   </nav>
   <main>
     <h1>Download Stelis</h1>
-    <p>Choose each package separately. For local chat, start the backend first and run the frontend on the same computer.</p>
-    <p>Sign in to GitHub with an account that has <a href="https://github.com/SaricLuka/stelis">repository access</a> to download files.</p>
-    <noscript>Enable JavaScript to choose a platform or use the release links below.</noscript>
-    <div class="packages" hidden>
-      {{template "package" "backend"}}
-      {{template "package" "frontend"}}
+    <p>Choose where you’ll run the terminal UI. Every download includes the same Docker setup for the backend and PostgreSQL.</p>
+    <div class="packages">
+      <section id="frontend" hidden>
+        <h2>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="2" y="3" width="20" height="18" rx="3"/><path d="m6 8 4 4-4 4m6 0h6"/>
+          </svg>
+          Terminal UI
+        </h2>
+        <label>Operating system
+          <select id="platform">
+            <option value="linux">Linux</option>
+            <option value="macos">macOS</option>
+            <option value="windows">Windows</option>
+          </select>
+        </label>
+        <label>Processor
+          <select id="cpu">
+            <option value="amd64">x64 · Intel or AMD</option>
+            <option value="arm64">ARM64 · Apple silicon or ARM</option>
+          </select>
+        </label>
+        <a class="download">Download Stelis v{{.Version}}</a>
+        <small aria-live="polite"></small>
+      </section>
+      <section>
+        <h2>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M5 6.5h3M5 17.5h3"/>
+          </svg>
+          Quick start
+        </h2>
+        <ol>
+          <li>Start Docker with Compose. Extract the archive and open a terminal in the <code>stelis</code> folder.</li>
+          <li>Copy <code>.env.example</code> to <code>.env</code> and set both database passwords.</li>
+          <li>Start the backend and database together.<code class="command">docker compose up -d --build --wait</code></li>
+          <li>Launch the terminal UI.<code class="command" id="run">./stelis-tui (Windows: .\stelis-tui.exe)</code></li>
+        </ol>
+      </section>
     </div>
     <footer>
-      <p>Upgrading from the full archive? Choose the Docker backend to keep using its database. Native packages use a separate volume.</p>
-      <a href="https://github.com/SaricLuka/stelis/releases/tag/release-build">All release files</a>
-      · <a href="https://github.com/SaricLuka/stelis/releases/download/release-build/stelis-release.tar.gz">Full archive for all platforms</a>
+      <p>Downloads require a GitHub account with <a href="https://github.com/SaricLuka/stelis">repository access</a>.
+      <a href="https://github.com/SaricLuka/stelis/releases/tag/v{{.Version}}">View all six downloads</a></p>
     </footer>
   </main>
   <script>
-    const base = "https://github.com/SaricLuka/stelis/releases/download/release-build/";
-    for (const card of document.querySelectorAll("section")) {
-      const [platform, cpu] = card.querySelectorAll("select");
-      const link = card.querySelector(".download");
-      const component = card.id;
-      const system = navigator.userAgentData?.platform || navigator.platform;
-      if (/^Win/.test(system)) platform.value = "windows";
-      if (/^Mac/.test(system)) platform.value = "darwin";
-      if (/arm64|aarch64/i.test(system)) cpu.value = "arm64";
+    const platform = document.querySelector("#platform");
+    const cpu = document.querySelector("#cpu");
+    const system = navigator.userAgentData?.platform || navigator.platform;
+    if (/^Win/.test(system)) platform.value = "windows";
+    if (/^Mac/.test(system)) platform.value = "macos";
+    if (/arm64|aarch64/i.test(system)) cpu.value = "arm64";
 
-      function update() {
-        const docker = platform.value === "docker";
-        const windows = platform.value === "windows";
-        const target = docker ? "docker" : component + "-" + platform.value;
-        const file = "stelis-" + target + "-" + cpu.value + (windows ? ".zip" : ".tar.gz");
-        link.href = base + file;
-        card.querySelector("small").textContent = file;
-        const binary = component === "frontend" ? "stelis-tui" : "stelis-server";
-        card.querySelector(".run").textContent = windows ? ".\\" + binary + ".exe" : "./" + binary;
-        if (component === "backend") {
-          card.querySelector(".native").hidden = docker;
-          card.querySelector(".docker").hidden = !docker;
-        }
-      }
-      card.addEventListener("change", update);
-      update();
+    function update() {
+      const windows = platform.value === "windows";
+      const file = "stelis-" + platform.value + "-" + cpu.value + (windows ? ".zip" : ".tar.gz");
+      document.querySelector(".download").href = "https://github.com/SaricLuka/stelis/releases/download/v{{.Version}}/" + file;
+      document.querySelector("small").textContent = file;
+      document.querySelector("#run").textContent = windows ? ".\\stelis-tui.exe" : "./stelis-tui";
     }
-    document.querySelector(".packages").hidden = false;
+    platform.addEventListener("change", update);
+    cpu.addEventListener("change", update);
+    update();
+    document.querySelector("#frontend").hidden = false;
   </script>
 </body>
 </html>
-
-{{define "package"}}
-<section id="{{.}}">
-  <h2>
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      {{if eq . "backend"}}
-      <rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M5 6.5h3M5 17.5h3"/>
-      {{else}}
-      <rect x="2" y="3" width="20" height="18" rx="3"/><path d="m6 8 4 4-4 4m6 0h6"/>
-      {{end}}
-    </svg>
-    {{if eq . "backend"}}Backend{{else}}Frontend{{end}}
-  </h2>
-  <label>Platform
-    <select>
-      <option value="linux">Linux</option>
-      <option value="darwin">macOS</option>
-      <option value="windows">Windows</option>
-      {{if eq . "backend"}}<option value="docker">Docker · Linux containers</option>{{end}}
-    </select>
-  </label>
-  <label>Processor
-    <select>
-      <option value="amd64">x64 · Intel or AMD</option>
-      <option value="arm64">ARM64 · Apple silicon or ARM</option>
-    </select>
-  </label>
-  <a class="download">Download {{.}}</a>
-  <small aria-live="polite"></small>
-  <ol>
-    <li>Extract the archive and open a terminal in its folder.</li>
-    {{if eq . "backend"}}
-    <li>Copy <code>.env.example</code> to <code>.env</code> and set both database passwords.</li>
-    <li class="native">Start PostgreSQL with <code>docker compose up -d --wait</code>, then run <code class="run"></code>.</li>
-    <li class="docker" hidden>Start both services with <code>docker compose up -d --build --wait</code>.</li>
-    {{else}}
-    <li>Check that the backend is running at <code>127.0.0.1:3611</code>.</li>
-    <li>Run <code class="run"></code>. Choose <strong>Register</strong> or <strong>Login</strong>.</li>
-    {{end}}
-  </ol>
-</section>
-{{end}}

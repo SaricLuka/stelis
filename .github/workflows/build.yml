@@ -43,7 +43,10 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: stelis-release-v${{ needs.test.outputs.version }}
-          path: dist/stelis-*
+          path: |
+            dist/stelis-linux-*.tar.gz
+            dist/stelis-macos-*.tar.gz
+            dist/stelis-windows-*.zip
           if-no-files-found: error
           compression-level: 0
       - name: Generate the frontend and API documentation
@@ -66,7 +69,7 @@ jobs:
         with:
           name: stelis-release-v${{ needs.test.outputs.version }}
           path: dist
-      - name: Publish platform packages and full archive
+      - name: Publish the six frontend packages with Docker
         id: upload
         working-directory: dist
         env:
@@ -81,15 +84,14 @@ jobs:
             exit 0
           fi
 
-          title="Stelis v$VERSION"
-          notes="Choose a frontend or backend at https://saricluka.github.io/stelis/downloads/ or use stelis-release.tar.gz for all platforms. Built from $GITHUB_SERVER_URL/$GH_REPO/commit/$GITHUB_SHA."
-          if gh release view release-build > /dev/null; then
-            gh release upload release-build stelis-* --clobber
-            gh api --method PATCH "repos/$GH_REPO/git/refs/tags/release-build" -f sha="$GITHUB_SHA" --silent
-            gh release edit release-build --title "$title" --notes "$notes"
+          tag="v$VERSION"
+          notes="Choose your terminal UI at https://saricluka.github.io/stelis/downloads/. Each package includes the backend and PostgreSQL setup for Docker."
+          if gh release view "$tag" > /dev/null; then
+            # A rerun may resume after publication without replacing a versioned release.
+            test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
           else
-            gh release create release-build stelis-* --latest \
-              --target "$GITHUB_SHA" --title "$title" --notes "$notes"
+            gh release create "$tag" stelis-* --latest --target "$GITHUB_SHA" \
+              --title "Stelis $tag" --notes "$notes"
           fi
           echo "published=true" >> "$GITHUB_OUTPUT"
 
