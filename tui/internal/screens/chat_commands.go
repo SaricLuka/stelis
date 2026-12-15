@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
 
 	"github.com/SaricLuka/stelis/internal/contracts"
@@ -71,6 +72,19 @@ func (m chatMenu) loadChoices(heading string, load func(context.Context) (comman
 			return output
 		},
 	}
+}
+
+func (m chatMenu) saveChanges(save func(context.Context) (tea.Msg, error)) command.Output {
+	return command.Output{Heading: "Saving changes…", Saving: true, Load: func(ctx context.Context) command.Output {
+		result, err := save(ctx)
+		if errors.Is(err, backend.ErrUnauthorized) {
+			return command.Output{Result: chatChoicesUnauthorized{origin: m.origin(), err: err}}
+		}
+		if err != nil {
+			return command.Error(fmt.Sprintf("Unable to save changes (%v).", err))
+		}
+		return command.Output{Result: result}
+	}}
 }
 
 func (m chatMenu) openModels(id int64) command.Output {

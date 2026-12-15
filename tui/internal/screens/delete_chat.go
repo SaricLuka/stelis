@@ -53,7 +53,7 @@ func (s *chatsScreen) selectChatsToDelete() command.Output {
 			}
 			return command.ConfirmDeletion("Delete chats", title,
 				"This permanently deletes all messages in the selected chats.",
-				func() command.Output { return s.deleteChats(ids) })
+				s.deleteChats(ids))
 		},
 	}}
 }

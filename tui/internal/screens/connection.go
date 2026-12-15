@@ -3,7 +3,6 @@ package screens
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -12,7 +11,6 @@ import (
 	"github.com/SaricLuka/stelis/internal/contracts"
 	"github.com/SaricLuka/stelis/internal/models"
 	"github.com/SaricLuka/stelis/internal/validations"
-	"github.com/SaricLuka/stelis/tui/internal/backend"
 	"github.com/SaricLuka/stelis/tui/internal/command"
 	"github.com/SaricLuka/stelis/tui/internal/components"
 	"github.com/SaricLuka/stelis/tui/internal/theme"
@@ -63,7 +61,7 @@ func (m chatMenu) connectionChoices(ctx context.Context, choose func(models.Conn
 func (m chatMenu) confirmDeleteConnection(c models.Connection) command.Output {
 	return command.ConfirmDeletion("Delete connection?", connectionLabel(c),
 		"This permanently deletes its chats and messages.",
-		func() command.Output { return m.writeConnection(c, nil) })
+		m.writeConnection(c, nil))
 }
 
 func (m chatMenu) providers(id int64) command.Output {
@@ -172,7 +170,7 @@ type connectionChanged struct {
 }
 
 func (m chatMenu) writeConnection(current models.Connection, settings *contracts.ConnectionSettings) command.Output {
-	return command.Output{Heading: "Saving changes…", Saving: true, Load: func(ctx context.Context) command.Output {
+	return m.saveChanges(func(ctx context.Context) (tea.Msg, error) {
 		client, token := m.chats.menu.client, m.chats.session.Token
 		result := connectionChanged{origin: m.origin(), previous: current}
 		var err error
@@ -184,14 +182,8 @@ func (m chatMenu) writeConnection(current models.Connection, settings *contracts
 		default:
 			result.saved, err = client.UpdateConnection(ctx, token, current.ID, *settings)
 		}
-		if errors.Is(err, backend.ErrUnauthorized) {
-			return command.Output{Result: chatChoicesUnauthorized{origin: m.origin(), err: err}}
-		}
-		if err != nil {
-			return command.Error(fmt.Sprintf("Unable to save changes (%v).", err))
-		}
-		return command.Output{Result: result}
-	}}
+		return result, err
+	})
 }
 
 func (s *chatsScreen) onConnectionChanged(change connectionChanged) (screen, tea.Cmd) {

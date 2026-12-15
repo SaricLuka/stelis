@@ -84,17 +84,22 @@ func (p *Prompt) updateForm(msg tea.Msg) (bool, tea.Cmd) {
 }
 
 // ConfirmDeletion defaults to Cancel, including when Enter is pressed immediately.
-func ConfirmDeletion(heading, title, warning string, remove func() Output) Output {
+func ConfirmDeletion(heading, title, warning string, remove Output) Output {
+	return Confirm(heading, title, warning, "Delete", remove)
+}
+
+// Confirm defaults to Cancel. Only an affirmative answer starts the next step's load.
+func Confirm(heading, title, warning, action string, next Output) Output {
 	var confirmed bool
 	return Output{Heading: heading, Lines: []string{warning}, Form: &Form{
 		Fields: func() []huh.Field {
-			return []huh.Field{huh.NewConfirm().Title(title).Affirmative("Delete").Negative("Cancel").Value(&confirmed)}
+			return []huh.Field{huh.NewConfirm().Title(title).Affirmative(action).Negative("Cancel").Value(&confirmed)}
 		},
 		Submit: func() Output {
 			if !confirmed {
 				return Output{}
 			}
-			return remove()
+			return next
 		},
 	}}
 }
