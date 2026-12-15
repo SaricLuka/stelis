@@ -37,6 +37,11 @@ services:
         condition: service_healthy
     ports:
       - "127.0.0.1:${STELIS_SERVER_PORT:-3611}:3611"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3611/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
     environment:
       <<: *database
       STELIS_DATABASE_HOST: postgres
