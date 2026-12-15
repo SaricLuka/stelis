@@ -1,0 +1,53 @@
+name: stelis-release
+
+x-database: &database
+  STELIS_DATABASE_NAME: ${STELIS_DATABASE_NAME:?Set STELIS_DATABASE_NAME in .env}
+  STELIS_DATABASE_USER: ${STELIS_DATABASE_USER:?Set STELIS_DATABASE_USER in .env}
+  STELIS_DATABASE_PASSWORD: ${STELIS_DATABASE_PASSWORD:?Set STELIS_DATABASE_PASSWORD in .env}
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      <<: *database
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: postgres
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - type: bind
+        source: ./dist/backend/setup-db.sql
+        target: /docker-entrypoint-initdb.d/10-setup-db.sql
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  server:
+    build:
+      context: ./dist/backend
+      dockerfile: ../../Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${STELIS_SERVER_PORT:-3611}:3611"
+    environment:
+      <<: *database
+      STELIS_DATABASE_HOST: postgres
+      STELIS_SERVER_HOST: "0.0.0.0"
+      STELIS_SERVER_PORT: "3611"
+      STELIS_ADMIN_USERNAME: ${STELIS_ADMIN_USERNAME:-}
+      STELIS_ADMIN_PASSWORD: ${STELIS_ADMIN_PASSWORD:-}
+      STELIS_AUTH_SESSION_LIFETIME: ${STELIS_AUTH_SESSION_LIFETIME:-24h}
+      STELIS_LOG_LEVEL: ${STELIS_LOG_LEVEL:-info}
+      STELIS_LOG_FORMAT: ${STELIS_LOG_FORMAT:-ecs}
+      STELIS_DATABASE_LOG_QUERIES: ${STELIS_DATABASE_LOG_QUERIES:-false}
+
+volumes:
+  postgres_data:
