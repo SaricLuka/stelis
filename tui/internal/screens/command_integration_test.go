@@ -9,7 +9,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
-	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
@@ -273,7 +272,7 @@ func chooseTheme(m *model, mode config.Theme) {
 
 func TestCommandTheme(t *testing.T) {
 	m := newTestModel(t)
-	checkColors := func(background color.Color) {
+	checkColors := func(mode config.Theme) {
 		t.Helper()
 		view := m.View()
 		if view.BackgroundColor != nil || view.ForegroundColor != nil {
@@ -283,28 +282,33 @@ func TestCommandTheme(t *testing.T) {
 		checkScreenDimensions(t, view, m.size.Width, m.size.Height)
 		for y, line := range lines {
 			for x, cell := range line {
-				if cell.Style.Bg == nil || cell.Style.Fg == nil {
-					t.Fatalf("cell (%d, %d) has unset colors", x, y)
+				if cell.Style.Fg == nil {
+					t.Fatalf("cell (%d, %d) has no foreground", x, y)
+				}
+				if mode == config.StelisTheme && cell.Style.Bg != nil {
+					t.Fatalf("cell (%d, %d) overrides the terminal background", x, y)
+				}
+				if mode == config.HighContrastTheme && cell.Style.Bg == nil {
+					t.Fatalf("cell (%d, %d) has no high-contrast background", x, y)
 				}
 			}
-			// The right edge is empty even on the heading and shortcut rows.
-			if len(line) == 0 || color.RGBAModel.Convert(line[len(line)-1].Style.Bg) != color.RGBAModel.Convert(background) {
+			if mode == config.HighContrastTheme && (len(line) == 0 ||
+				color.Gray16Model.Convert(line[len(line)-1].Style.Bg) != color.Black) {
 				t.Fatalf("right edge of row %d does not use the theme background", y)
 			}
 		}
 	}
-	plum := lipgloss.Color("#140E18")
-	checkColors(plum)
+	checkColors(config.StelisTheme)
 	defaultView := m.View().Content
 	openCommands(m, "TH")
 	press(m, tea.KeyEnter)
-	checkColors(plum)
+	checkColors(config.StelisTheme)
 	if content := m.View().Content; !strings.Contains(content, "Choose a theme") ||
 		!strings.Contains(content, theme.FlowerPrompt+"high-contrast") || !strings.Contains(content, "stelis") {
 		t.Fatal("expected the theme dropdown after selecting /theme")
 	}
 	press(m, tea.KeyEnter)
-	checkColors(color.Black)
+	checkColors(config.HighContrastTheme)
 	content := m.View().Content
 	selected := false
 	for _, line := range uv.NewStyledString(content).Lines(ansi.GraphemeWidth) {
@@ -328,9 +332,9 @@ func TestCommandTheme(t *testing.T) {
 	press(m, tea.KeyEnter)
 	press(m, tea.KeyDown)
 	resizeScreen(m, 46, 12)
-	checkColors(color.Black)
+	checkColors(config.HighContrastTheme)
 	press(m, tea.KeyEnter)
-	checkColors(plum)
+	checkColors(config.StelisTheme)
 	if m.appearance.HighContrast || m.prompt != nil {
 		t.Fatal("expected the default theme restored from Settings")
 	}

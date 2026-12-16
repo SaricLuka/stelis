@@ -29,7 +29,8 @@ func (a Appearance) CanvasBackground() color.Color {
 	if a.HighContrast {
 		return color.Black
 	}
-	return lipgloss.Color("#140E18")
+	// Inherit the terminal background so the grid blends into its padding.
+	return nil
 }
 
 func (a Appearance) Text() lipgloss.Style {
