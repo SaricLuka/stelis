@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -15,8 +17,13 @@ import (
 	"github.com/SaricLuka/stelis/tui/internal/components"
 )
 
-// DefaultURL is the local Stelis backend address.
-const DefaultURL = "http://127.0.0.1:3611"
+// DefaultURL is provided by the embedding page in browser builds.
+func DefaultURL() string {
+	if runtime.GOOS == "js" {
+		return os.Getenv("STELIS_WEB_API_URL")
+	}
+	return "http://127.0.0.1:3611"
+}
 
 const requestTimeout = 5 * time.Second
 
@@ -121,6 +128,10 @@ func (c Client) requestWithTimeout(ctx context.Context, timeout time.Duration, m
 	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, body)
 	if err != nil {
 		return errors.New("unable to prepare the request")
+	}
+	if runtime.GOOS == "js" {
+		// Fetch handles redirects before Go can apply CheckRedirect.
+		req.Header.Set("js.fetch:redirect", "error")
 	}
 	req.Header.Set("Accept", "application/json")
 	if body != nil {

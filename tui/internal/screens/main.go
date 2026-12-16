@@ -42,7 +42,7 @@ func newMainMenu(ctx context.Context, appearance *theme.Appearance, preferences 
 	items := []list.Item{login, health, settings, register}
 	return &mainMenu{
 		ctx:        ctx,
-		client:     backend.NewClient(backend.DefaultURL),
+		client:     backend.NewClient(backend.DefaultURL()),
 		items:      components.NewMenuList(items, appearance, components.ListMove),
 		appearance: appearance,
 		settings:   preferences,

@@ -31,3 +31,18 @@ func Run(ctx context.Context) error {
 	}
 	return err
 }
+
+// NewSession creates an embedded TUI without accessing the native config file.
+// The host can persist preferences as JSON. Login tokens stay in the session.
+func NewSession(ctx context.Context, preferences string, save func(string) error, options ...tea.ProgramOption) *tea.Program {
+	settings := config.LoadPreferences(preferences)
+	savePreferences := func(updated config.Config) error {
+		data, err := updated.Preferences()
+		if err != nil {
+			return err
+		}
+		return save(data)
+	}
+	model := screens.New(ctx, settings, savePreferences)
+	return tea.NewProgram(model, append(options, tea.WithContext(ctx))...)
+}

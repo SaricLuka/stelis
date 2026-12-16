@@ -40,7 +40,7 @@
   </nav>
   <main>
     <h1>Download Stelis</h1>
-    <p>Choose where you’ll run the terminal UI. Every download includes the same Docker setup for the backend and PostgreSQL.</p>
+    <p>Choose your native terminal platform. Every package also includes the browser frontend, backend and PostgreSQL setup.</p>
     <div class="packages">
       <section id="frontend" hidden>
         <h2>
@@ -76,7 +76,7 @@
           <li>Start Docker with Compose. Extract the archive and open a terminal in the <code>stelis</code> folder.</li>
           <li>Copy <code>.env.example</code> to <code>.env</code> and set both database passwords.</li>
           <li>Start the backend and database together.<code class="command">docker compose up -d --build --wait</code></li>
-          <li>Launch the terminal UI.<code class="command" id="run">./stelis-tui (Windows: .\stelis-tui.exe)</code></li>
+          <li>Open <a href="http://127.0.0.1:3611/web/">Stelis in your browser</a> or launch the native terminal UI.<code class="command" id="run">./stelis-tui (Windows: .\stelis-tui.exe)</code></li>
         </ol>
       </section>
     </div>

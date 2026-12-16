@@ -12,6 +12,7 @@ import (
 func registerRoutes(api huma.API, version string, authService *auth.Service, connectionService *apiconnection.Service, adminRepository *admin.Repository, chatService *chat.Service) {
 	configureSessionAuth(api, authService)
 	health.RegisterRoutes(api, version)
+	registerBrowser(api)
 	chat.RegisterRoutes(api, chatService)
 	auth.RegisterRoutes(api, authService)
 	apiconnection.RegisterRoutes(api, connectionService)

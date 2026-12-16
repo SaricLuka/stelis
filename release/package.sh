@@ -6,9 +6,10 @@ cd "$(dirname "$0")/.."
 stage=$(mktemp -d dist/package.XXXXXXXX)
 trap 'rm -rf "$stage"' EXIT
 bundle="$stage/stelis"
-mkdir -p "$bundle/dist/backend"
+mkdir -p "$bundle/dist/backend/web"
 cp LICENSE release/{.env.example,compose.yaml,Dockerfile,README.md} "$bundle/"
 cp dist/backend/setup-db.sql "$bundle/dist/backend/"
+cp dist/backend/web/* "$bundle/dist/backend/web/"
 for arch in amd64 arm64; do
   mkdir "$bundle/dist/backend/linux-$arch"
   cp "dist/backend/linux-$arch/stelis-server" "$bundle/dist/backend/linux-$arch/"

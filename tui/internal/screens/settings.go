@@ -25,6 +25,6 @@ func (*settingsScreen) View() components.ScreenView {
 	return components.ScreenView{
 		Footer: []components.FooterItem{components.Quit, components.Back},
 		Header: string(settings),
-		Body:   "Backend: " + backend.DefaultURL,
+		Body:   "Backend: " + backend.DefaultURL(),
 	}
 }

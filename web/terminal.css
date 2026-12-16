@@ -1,0 +1,30 @@
+body {
+  margin: 0;
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: #111015;
+  color: #faf6fa;
+  font: 14px system-ui, sans-serif;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 52px;
+  padding: 0 20px;
+  border-bottom: 1px solid #38333f;
+}
+strong { font-size: 19px; }
+strong::before { content: "✿"; color: #ed96c4; margin-right: 9px; }
+span { margin-left: auto; color: #c9c0ce; }
+span.live::before { content: "●"; color: #98da89; margin-right: 7px; }
+button {
+  background: #edb2d3;
+  color: #251320;
+  padding: 7px 12px;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+main { min-width: 0; padding: 12px; overflow: hidden; }

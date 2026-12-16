@@ -27,5 +27,8 @@ if [[ $component != docker ]]; then
 fi
 if [[ $component != frontend ]]; then
   build backend server linux
+  ./web/build.sh
+  rm -rf dist/backend/web
+  cp -R dist/frontend/web dist/backend/web
   cp scripts/setup-db.sql dist/backend/setup-db.sql
 fi

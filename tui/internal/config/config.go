@@ -85,18 +85,43 @@ func (f File) LoadOrCreate() (Config, error) {
 		return Config{}, err
 	}
 
-	if err := json.Unmarshal(data, &settings); err != nil {
+	settings, err = decode(data)
+	if err != nil {
 		return Config{}, fmt.Errorf("decode %s: %w", f, err)
+	}
+	return settings, nil
+}
+
+func decode(data []byte) (Config, error) {
+	settings := Config{Theme: StelisTheme}
+	if err := json.Unmarshal(data, &settings); err != nil {
+		return Config{}, err
 	}
 	switch settings.Theme {
 	case StelisTheme, HighContrastTheme:
-		return settings, nil
 	case "default":
 		settings.Theme = StelisTheme
-		return settings, nil
 	default:
-		return Config{}, fmt.Errorf("unknown theme %q in %s", settings.Theme, f)
+		return Config{}, fmt.Errorf("unknown theme %q", settings.Theme)
 	}
+	return settings, nil
+}
+
+// LoadPreferences ignores saved sessions and tolerates corrupt browser storage.
+func LoadPreferences(data string) Config {
+	settings, err := decode([]byte(data))
+	if err != nil {
+		return Config{Theme: StelisTheme}
+	}
+	settings.Session = nil
+	return settings
+}
+
+// Preferences leaves the active session in memory only.
+func (c Config) Preferences() (string, error) {
+	c.Session = nil
+	data, err := json.Marshal(c)
+	return string(data), err
 }
 
 func (f File) Save(settings Config) error {

@@ -34,3 +34,6 @@ go.work.sum
 
 dist/
 .cache/
+
+# Browser dependencies
+/web/node_modules/

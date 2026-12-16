@@ -4,7 +4,7 @@
 
 **[Download Stelis](https://saricluka.github.io/stelis/downloads/)** · [Latest release](https://github.com/SaricLuka/stelis/releases/latest)
 
-Choose the terminal UI for your operating system and processor. Each archive includes the same Docker setup for the backend and PostgreSQL. Downloads require GitHub repository access.
+Choose the terminal UI for your operating system and processor. Each archive includes the same browser frontend and Docker setup for the backend and PostgreSQL. Downloads require GitHub repository access.
 
 [Frontend guide](https://saricluka.github.io/stelis/) · [Admin commands](https://saricluka.github.io/stelis/#admin-commands) · [API reference](https://saricluka.github.io/stelis/#api)
 
@@ -22,7 +22,9 @@ Start both containers from `stelis/` and check [server health](http://127.0.0.1:
 docker compose up -d --build --wait
 ```
 
-Launch the terminal UI in the same folder with `./stelis-tui` on Linux or macOS, or `.\stelis-tui.exe` in Windows PowerShell. Choose **Register** or **Login**.
+Open [Stelis in your browser](http://127.0.0.1:3611/web/) and choose **Register** or **Login**. The backend serves the entire frontend on the API port.
+
+To use a native terminal, launch the UI in the same folder with `./stelis-tui` on Linux or macOS, or `.\stelis-tui.exe` in Windows PowerShell.
 
 Ctrl+C closes the UI. Run `docker compose down` to stop both containers and keep the database.
 
@@ -33,6 +35,7 @@ Ctrl+C closes the UI. Run `docker compose down` to stop both containers and keep
 | Source directory | Contents |
 | --- | --- |
 | `cmd/` | Server and terminal UI entry points |
+| `web/` | WebAssembly entry point, browser worker, xterm.js client and static build script |
 | `server/`, `tui/` | Backend and terminal UI implementations |
 | `internal/` | Shared models, JSON contracts and validation rules |
 | `scripts/` | Development commands and PostgreSQL setup |
@@ -61,12 +64,12 @@ For a new version, update both `VERSION` files on `main`, then run `git push ori
 
 ## Run from source
 
-Use Bash, Go 1.27.2 and Docker Compose from the repository root.
+Use Bash, Go 1.27.2, Node.js with npm and Docker Compose from the repository root.
 On first use, copy `.env.example` to `.env` and set both database passwords.
 
 ```sh
-./scripts/start.sh      # Start the backend and PostgreSQL in Docker
-./scripts/frontend.sh   # Launch the terminal UI locally
+./scripts/start.sh      # Build and start the backend, browser frontend and PostgreSQL
+./scripts/frontend.sh   # Optional native terminal UI
 ```
 
 Press Ctrl+C to close the UI. The backend and database keep running.
@@ -75,3 +78,11 @@ Press Ctrl+C to close the UI. The backend and database keep running.
 ./scripts/compose.sh logs -f server   # Follow backend logs
 ./scripts/stop.sh                     # Stop both containers and keep the data
 ```
+
+### Browser frontend
+
+Once the server starts, open [Stelis](http://127.0.0.1:3611/web/). Clients need only a browser. For a remote server, use its HTTPS address followed by `/web/`.
+
+The backend serves the [web frontend](web/) and API on the same origin. Each tab runs the Go TUI in a WebAssembly worker. Preferences use local storage and login tokens stay in memory until the session ends. Authentication, chats and data storage still use the backend.
+
+For development outside Docker, run `./web/build.sh` before starting the Go server from the repository root. This builds `dist/frontend/web/` using temporary browser compatibility files for Bubble Tea and the clipboard dependency. Run `node --test web/smoke.test.cjs` with Node.js 22+ to check the built worker offline. Docker and release builds include these assets automatically.

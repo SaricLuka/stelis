@@ -1,5 +1,9 @@
 # Terminal UI
 
+Open `/web/` on your Stelis server or launch the native terminal UI. For a local
+installation, use [http://127.0.0.1:3611/web/](http://127.0.0.1:3611/web/).
+Reloading the browser tab clears your login but keeps your preferences.
+
 Choose **Register** to create an account, then **Login**. Press **Ctrl+X** to open
 commands. Type part of a name, use ↑ or ↓ to select it and press **Enter**.
 **Esc** goes back. **Ctrl+X** closes the command menu.
