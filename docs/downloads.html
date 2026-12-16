@@ -95,7 +95,7 @@
 
     function update() {
       const windows = platform.value === "windows";
-      const file = "stelis-" + platform.value + "-" + cpu.value + (windows ? ".zip" : ".tar.gz");
+      const file = "stelis-" + platform.value + "-" + cpu.value + "-v{{.Version}}" + (windows ? ".zip" : ".tar.gz");
       document.querySelector(".download").href = "https://github.com/SaricLuka/stelis/releases/download/v{{.Version}}/" + file;
       document.querySelector("small").textContent = file;
       document.querySelector("#run").textContent = windows ? ".\\stelis-tui.exe" : "./stelis-tui";

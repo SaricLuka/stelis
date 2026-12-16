@@ -3,6 +3,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+version=$(cat server/VERSION)
+if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || $version != "$(cat tui/VERSION)" ]]; then
+  echo "Expected matching server and TUI versions in major.minor.patch format" >&2
+  exit 1
+fi
+
 stage=$(mktemp -d dist/package.XXXXXXXX)
 trap 'rm -rf "$stage"' EXIT
 bundle="$stage/stelis"
@@ -19,7 +25,7 @@ for os in linux darwin windows; do
   ui=stelis-tui
   if [[ $os == windows ]]; then ui=stelis-tui.exe; fi
   for arch in amd64 arm64; do
-    name="stelis-${os/darwin/macos}-$arch"
+    name="stelis-${os/darwin/macos}-$arch-v$version"
     cp "dist/frontend/$os-$arch/$ui" "$bundle/"
     if [[ $os == windows ]]; then
       (cd "$stage" && zip -qr "$name.zip" stelis)
