@@ -16,7 +16,7 @@ Choose the terminal UI for your operating system and processor. Each archive inc
 
 ## Run after installation
 
-Start both containers from `stelis/` and check [server health](http://127.0.0.1:3611/health) for `{"stelis":"1.4.0"}`.
+Start both containers from `stelis/` and check [server health](http://127.0.0.1:3611/health) for `{"stelis":"1.4.1"}`.
 
 ```sh
 docker compose up -d --build --wait
